@@ -97,6 +97,7 @@ import { useDocumentDerivedCollections } from "./app/useDocumentDerivedCollectio
 import { useDesktopBridgeController } from "./app/useDesktopBridgeController.ts";
 import { useMobileCompanionInboxPolling } from "./app/useMobileCompanionInboxPolling.ts";
 import { buildMobileCompanionSnapshot } from "./app/mobileCompanionSnapshot.ts";
+import { buildMobileMortgagePayment } from "./app/mobileMortgagePaymentSync.ts";
 import { flushSync } from "react-dom";
 import { syncDesktopTurnovers } from "./app/mobileTurnoverSync.ts";
 import { loadDocumentDataUrlFromDesktop } from "./app/documentFileAccess.ts";
@@ -997,10 +998,23 @@ function AppContent() {
   const companionSnapshot = useMemo(() => buildMobileCompanionSnapshot(appSettings.mobileCompanionSnapshotEnabled ? { properties, units, leases, transactions, loans, loanPayments, workOrders, asOfDate: todayIso } : { properties: [], units: [], leases: [], transactions: [], loans: [], loanPayments: [], workOrders: [], asOfDate: todayIso }), [appSettings.mobileCompanionSnapshotEnabled, properties, units, leases, transactions, loans, loanPayments, workOrders, todayIso]);
   const companionTurnoverLatest = useRef({ leases, documents, leaseDraft });
   companionTurnoverLatest.current = { leases, documents, leaseDraft };
+  const companionMortgageLatest = useRef(null);
+  companionMortgageLatest.current = { loans, loanPayments, properties, usePeriods, leases, units, today: todayIso };
   const companionSnapshotSync = useMobileCompanionSnapshot({
     enabled: appSettings.mobileCompanionEnabled && appSettings.mobileCompanionSnapshotEnabled && canManageDataAdmin,
     hydrated: isDataHydrated, api: desktopCompanionApi, snapshot: companionSnapshot,
     beforeSync: () => flushCurrentDesktopSave(),
+    onMortgagePayments: async (entries, canContinue) => {
+      let changed = false;
+      for (const entry of entries) {
+        if (!canContinue()) break;
+        const payment = buildMobileMortgagePayment(entry, companionMortgageLatest.current);
+        if (!payment) continue;
+        flushSync(() => actions.saveLoanPayment(payment));
+        changed = true;
+      }
+      if (changed) await flushCurrentDesktopSave();
+    },
     onTurnovers: (records, sentSnapshot, canContinue) => syncDesktopTurnovers({
       records, sentSnapshot, api: desktopCompanionApi, canContinue,
       getLeases: () => companionTurnoverLatest.current.leases,

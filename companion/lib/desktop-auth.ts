@@ -6,20 +6,20 @@ export async function requireDesktopAuthorization(request: Request): Promise<Res
   const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   const configured = getConfiguredSecret(request);
 
-  if (!supplied || !(await safeEqual(supplied, configured))) {
+  if (!supplied || !configured || !(await safeEqual(supplied, configured))) {
     return Response.json({ error: "Desktop authorization failed." }, { status: 401 });
   }
   return null;
 }
 
-function getConfiguredSecret(request: Request): string {
+function getConfiguredSecret(request: Request): string | undefined {
   const configured = (env as unknown as { COMPANION_SYNC_SECRET?: string })
     .COMPANION_SYNC_SECRET?.trim();
   if (configured) return configured;
 
   const hostname = new URL(request.url).hostname;
   if (hostname === "localhost" || hostname === "127.0.0.1") return LOCAL_SECRET;
-  return "disabled-no-secret-configured";
+  return undefined;
 }
 
 async function safeEqual(left: string, right: string): Promise<boolean> {

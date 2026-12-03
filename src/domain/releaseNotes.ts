@@ -8,6 +8,17 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.14",
+    releaseDate: "2026-12-02",
+    title: "Mortgage payments and equity on mobile",
+    summary: "Log posted mortgage payments from your phone and see combined balances and estimated equity across loans.",
+    changes: [
+      "See combined debt, estimated equity, loan-to-value, scheduled payments, and the next recorded due date in the Mobile Companion.",
+      "Log the lender's posted breakdown, including extra principal, and sync it into the selected loan's payment history while the desktop app is open.",
+      "See when the laptop records a payment or when a change to the loan requires review.",
+    ],
+  },
+  {
     version: "1.11.13",
     releaseDate: "2026-11-18",
     title: "Safer transaction edits and payment evidence",

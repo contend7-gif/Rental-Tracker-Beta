@@ -79,7 +79,7 @@ export type CompanionMileageEntry = {
 };
 
 export type DesktopCompanionApi = {
-  syncSnapshot?: (snapshot: import('../../companion/lib/desktop-snapshot.ts').DesktopSnapshot) => Promise<DesktopResult & { generatedAt?: string; receivedAt?: string; turnovers?: import('../../companion/lib/turnover-contract.ts').TurnoverRecord[] }>;
+  syncSnapshot?: (snapshot: import('../../companion/lib/desktop-snapshot.ts').DesktopSnapshot) => Promise<DesktopResult & { generatedAt?: string; receivedAt?: string; turnovers?: import('../../companion/lib/turnover-contract.ts').TurnoverRecord[]; mortgagePayments?: import('../../companion/lib/mortgage-payment.ts').MobileMortgagePayment[] }>;
   downloadTurnoverPhoto?: (id: string) => Promise<DesktopResult & { dataUrl?: string; mimeType?: string; byteSize?: number; sha256?: string }>;
   uploadTurnoverPhoto?: (photo: { id: string; leaseId: string; name: string; dataUrl: string }) => Promise<DesktopResult>;
   clearSnapshot?: () => Promise<DesktopResult>;

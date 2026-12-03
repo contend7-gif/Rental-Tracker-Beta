@@ -1,7 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeDesktopSnapshot, type DesktopSnapshot } from '@/lib/desktop-snapshot';
+import { summarizeMortgages } from '@/lib/mortgage-overview';
+import type { MortgagePaymentReceipt } from '@/lib/mortgage-payment';
+import { MortgagePaymentForm } from './MortgagePaymentForm';
 const money = (v: number | null) => v === null ? 'Not recorded' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
+const compactMoney = (v: number | null) => v === null ? 'Unavailable' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
 const displayDate = (v: string) => v ? new Date(`${v}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not recorded';
 export function DesktopOverview({ active }: { active: boolean }) {
   const [snapshot, setSnapshot] = useState<DesktopSnapshot | null>(null);
@@ -10,6 +14,8 @@ export function DesktopOverview({ active }: { active: boolean }) {
   const [mode, setMode] = useState<'properties'|'transactions'|'mortgages'>('properties');
   const [search, setSearch] = useState(''), [type, setType] = useState('all');
   const [page, setPage] = useState(1);
+  const [paymentReceipts, setPaymentReceipts] = useState<MortgagePaymentReceipt[]>([]);
+  const [editingLoan, setEditingLoan] = useState('');
   const inFlight = useRef(false);
   const load = useCallback(async () => {
     if (inFlight.current) return;
@@ -17,9 +23,10 @@ export function DesktopOverview({ active }: { active: boolean }) {
     setLoading(true);
     try {
       const response = await fetch('/api/snapshot', { cache: 'no-store' });
-      const body = await response.json() as { snapshot?: unknown; error?: string };
+      const body = await response.json() as { snapshot?: unknown; mortgagePayments?: MortgagePaymentReceipt[]; error?: string };
       if (!response.ok) throw new Error(body.error || 'Desktop snapshot could not refresh.');
       setSnapshot(body.snapshot ? normalizeDesktopSnapshot(body.snapshot) : null); setError('');
+      setPaymentReceipts(body.mortgagePayments || []);
     } catch(error) { setError(error instanceof Error ? error.message : 'Desktop snapshot could not refresh.'); }
     finally { inFlight.current = false; setLoading(false); }
   }, []);
@@ -30,17 +37,18 @@ export function DesktopOverview({ active }: { active: boolean }) {
   const stale = snapshot && Date.now() - Date.parse(snapshot.generatedAt) > 24*60*60*1000;
   const properties = snapshot?.properties.filter(p => propertyId === 'all' || p.id === propertyId) || [];
   const leases = scoped(snapshot?.leases || []).filter(lease => lease.status !== 'Ended'), work = scoped(snapshot?.workOrders || []), loans = scoped(snapshot?.loans || []);
+  const mortgageSummary = summarizeMortgages(properties, loans);
   const tx = scoped(snapshot?.transactions || []).filter(t => (type === 'all' || t.type === type) && `${t.description} ${t.vendor} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
   const events = [...leases.filter(l => l.endDate).map(l => ({ id:`lease-${l.id}`, propertyId:l.propertyId, date:l.endDate, title:`Lease ending · ${l.tenantName || l.unit}` })), ...work.filter(w => w.dueDate).map(w => ({ id:`work-${w.id}`, propertyId:w.propertyId, date:w.dueDate, title:w.title })), ...loans.filter(l => l.nextPayment).map(l => ({ id:`loan-${l.id}`, propertyId:l.propertyId, date:l.nextPayment, title:`Mortgage payment · ${l.lender}` }))].filter(e => e.date >= (snapshot?.asOfDate || '')).sort((a,b) => a.date.localeCompare(b.date)).slice(0,8);
   return <section hidden={!active} className="overview-panel" aria-labelledby="desktop-overview-title">
     <div className="section-heading"><div><p className="step-label">DESKTOP → PHONE</p><h2 id="desktop-overview-title">Your rental overview</h2></div><button type="button" className="secondary-button" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
-    <p className="snapshot-stamp">{snapshot ? `Updated from desktop ${new Date(snapshot.generatedAt).toLocaleString()}` : 'Waiting for your first desktop snapshot'} · Read only</p>
+    <p className="snapshot-stamp">{snapshot ? `Updated from desktop ${new Date(snapshot.generatedAt).toLocaleString()}` : 'Waiting for your first desktop snapshot'}</p>
     {error && <p className="alert error" role="alert">{error} {snapshot ? 'The last loaded snapshot is still shown.' : ''}</p>}
     {stale && <p className="alert" role="status">This snapshot is more than a day old. Open the desktop app to update it; records below reflect the timestamp above.</p>}
-    {!snapshot && !loading && !error && <div className="snapshot-empty"><h3>Bring your desktop records along</h3><p>In desktop Settings → Admin &amp; Tools → Mobile companion, turn on Read-only phone overview. Pairing stays the same. Your laptop sends a snapshot while the app is open.</p></div>}
+    {!snapshot && !loading && !error && <div className="snapshot-empty"><h3>Bring your desktop records along</h3><p>Turn on phone overview sync in desktop Settings under Admin &amp; Tools, then Mobile companion. Your laptop sends an update while the desktop app is open.</p></div>}
     {snapshot && <>
-      <div className="snapshot-filters"><label>Property<select value={propertyId} onChange={event => { setPropertyId(event.target.value); setUnit('all'); }}><option value="all">All properties</option>{snapshot.properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Unit<select value={unit} disabled={propertyId === 'all'} onChange={event => setUnit(event.target.value)}><option value="all">All units</option><option value="Shared">Shared</option>{snapshot.units.filter(u => u.propertyId === propertyId).map(u => <option key={u.id} value={u.name}>{u.name}</option>)}</select></label></div>
-      <div className="snapshot-metrics"><div><strong>{leases.length}</strong><span>Lease records</span></div><div><strong>{work.length}</strong><span>Open work orders</span></div><div><strong>{loans.length}</strong><span>Loans</span></div></div>
+      <div className="snapshot-filters"><label>Property<select value={propertyId} onChange={event => { setPropertyId(event.target.value); setUnit('all'); setEditingLoan(''); }}><option value="all">All properties</option>{snapshot.properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Unit<select value={unit} disabled={propertyId === 'all' || mode === 'mortgages'} onChange={event => setUnit(event.target.value)}><option value="all">All units</option><option value="Shared">Shared</option>{snapshot.units.filter(u => u.propertyId === propertyId).map(u => <option key={u.id} value={u.name}>{u.name}</option>)}</select></label></div>
+      {mode !== 'mortgages' && <div className="snapshot-metrics"><div><strong>{leases.length}</strong><span>Lease records</span></div><div><strong>{work.length}</strong><span>Open work orders</span></div><div><strong>{loans.length}</strong><span>Loans</span></div></div>}
       <div className="snapshot-modes" role="group" aria-label="Overview view">{(['properties','transactions','mortgages'] as const).map(tab => <button type="button" key={tab} aria-pressed={mode === tab} onClick={() => setMode(tab)}>{tab === 'properties' ? 'Properties' : tab === 'transactions' ? 'Transactions' : 'Mortgages'}</button>)}</div>
       {mode === 'properties' && <>
         {properties.length === 0 && <p>No properties in this snapshot.</p>}
@@ -59,10 +67,32 @@ export function DesktopOverview({ active }: { active: boolean }) {
         {tx.length > page*20 && <button type="button" className="secondary-button" onClick={() => setPage(p => p+1)}>Show more transactions</button>}
       </>}
       {mode === 'mortgages' && <>
-        <p className="snapshot-help">Balances and schedules are recorded desktop values. This is not a lender statement or payoff quote.{unit !== 'all' ? ' Loans apply to the whole property.' : ''}</p>
+        {properties.length > 0 && <div className="snapshot-card mortgage-summary">
+          <h3>{propertyId === 'all' ? 'Portfolio' : propertyName(propertyId)}</h3>
+          <div className="snapshot-metrics">
+            <div><strong>{compactMoney(mortgageSummary.debt)}</strong><span>Combined debt</span></div>
+            <div><strong>{compactMoney(mortgageSummary.equity)}</strong><span>Estimated equity</span></div>
+            <div><strong>{mortgageSummary.loanToValue === null ? 'Unavailable' : `${mortgageSummary.loanToValue.toFixed(1)}%`}</strong><span>Combined loan-to-value</span></div>
+          </div>
+          <dl className="snapshot-values">
+            <div><dt>Recorded property value{properties.length === 1 && properties[0].valuationDate ? ` · ${displayDate(properties[0].valuationDate)}` : ''}</dt><dd>{money(mortgageSummary.value)}</dd></div>
+            <div><dt>Scheduled monthly payments</dt><dd>{money(mortgageSummary.scheduledPayment)}</dd></div>
+            <div><dt>Next recorded due date</dt><dd>{displayDate(mortgageSummary.nextDue)}</dd></div>
+          </dl>
+          {mortgageSummary.value === null && <p className="snapshot-help">Add a current value for each property in this view on the laptop to see equity and loan-to-value.</p>}
+        </div>}
+        {snapshot.mortgagePaymentSync && loans.length > 0 && <p className="snapshot-help">Log payments after they post with your lender. Queued entries sync while the desktop app is open.</p>}
+        {!snapshot.mortgagePaymentSync && loans.length > 0 && <p className="snapshot-help">Update and sync the desktop app to log payments from your phone.</p>}
         {loans.length === 0 && <p>No loans recorded for this property scope.</p>}
-        {loans.map(l => <details className="snapshot-record mortgage" key={l.id}>
-          <summary><strong>{l.lender || 'Lender not recorded'}</strong><span>{propertyName(l.propertyId)} · {l.loanType}</span><b>{money(l.currentBalance)} balance</b></summary>
+        {loans.map(l => {
+          const receipt = paymentReceipts.find(payment => payment.loanId === l.id);
+          return <details className="snapshot-record mortgage" key={l.id}>
+          <summary>
+            <strong>{l.lender || 'Lender not recorded'}</strong>
+            <span>{propertyName(l.propertyId)} · {l.loanType}</span>
+            <b>{money(l.currentBalance)} balance</b>
+            {receipt && <span role="status">{money(receipt.amount)} paid {displayDate(receipt.paymentDate)}. {receipt.status === 'pending' ? 'Waiting for laptop sync.' : receipt.status === 'synced' ? 'Recorded on laptop.' : 'Review on laptop.'}</span>}
+          </summary>
           <dl className="snapshot-values">
             <div><dt>Rate</dt><dd>{l.rate === null ? 'Not recorded' : `${l.rate}%`}</dd></div>
             <div><dt>Scheduled payment</dt><dd>{money(l.scheduledPI !== null && l.scheduledEscrow !== null && l.scheduledMortgageInsurance !== null ? l.scheduledPI + l.scheduledEscrow + l.scheduledMortgageInsurance : null)}</dd></div>
@@ -75,7 +105,18 @@ export function DesktopOverview({ active }: { active: boolean }) {
             <div><dt>Estimated payoff</dt><dd>{l.projectedPayoffDate ? displayDate(l.projectedPayoffDate) : 'Not available'}</dd></div>
           </dl>
           {l.projectedPayoffDate && <p>Estimate uses the desktop planning calculation with the recorded balance, current rate, scheduled principal and interest, and extra principal held constant. Escrow and insurance do not reduce the loan balance.</p>}
-        </details>)}
+          {receipt?.status === 'review' && <p className="alert">Check the laptop payment history before logging again. The recorded schedule, balance, or payment history changed.</p>}
+          {snapshot.mortgagePaymentSync && l.nextPayment && (l.currentBalance ?? 0) > 0 && receipt?.status !== 'pending' && (
+            editingLoan === l.id
+              ? <MortgagePaymentForm key={l.nextPayment} loan={l} onClose={() => setEditingLoan('')} onSaved={payment => {
+                setPaymentReceipts(previous => [...previous.filter(item => item.loanId !== l.id), payment]);
+                setEditingLoan('');
+                void load();
+              }} />
+              : <button type="button" className="secondary-button" onClick={() => setEditingLoan(l.id)}>Log posted payment</button>
+          )}
+        </details>;
+        })}
       </>}
     </>}
   </section>;

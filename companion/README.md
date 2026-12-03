@@ -52,11 +52,18 @@ work orders, the latest 200 non-voided transactions, and recorded loan details.
 Transaction filters operate on those 200 records, not full desktop history.
 Optional payoff dates reuse the desktop planning calculation and show their
 constant-rate/payment assumptions; they are estimates, not lender payoff quotes.
+The Mortgages view adds up recorded loan balances and estimates equity and
+loan-to-value using the latest recorded current value for each property in scope.
+The phone can queue a posted payment per loan using its actual principal,
+interest, escrow, mortgage insurance, and extra principal. The laptop imports
+the entry into loan payment history and confirms it after saving. A desktop
+payment or schedule change can make a queued entry require review.
 Dates follow the desktop's local calendar day. The server refuses future-clock
 uploads and prevents an older upload from replacing a newer snapshot.
 
 Turning sharing off stops uploads but retains the last cloud copy. The desktop's
-Stop sharing & clear cloud snapshot control removes it. Capture-file retention
+Stop sharing & clear cloud snapshot control removes it and unimported mortgage
+payments. Capture-file retention
 is separate and never deletes desktop records. Snapshot writes and clearing
 require desktop authorization; reads rely on the owner-private Site boundary
 and signed-in browser identity. Keep the Site owner-private.

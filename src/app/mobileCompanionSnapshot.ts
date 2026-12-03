@@ -9,17 +9,23 @@ export function buildMobileCompanionSnapshot({ properties, units, leases, transa
   const propertyIds = new Set(activeProperties.map(p => p.id));
   const recordedTransactions = transactions.filter(t => t.status !== 'voided' && propertyIds.has(t.propertyId));
   return normalizeDesktopSnapshot({
-    version: 1, generatedAt, asOfDate, turnoverSync: true,
-    properties: activeProperties.map(p => ({ id: p.id, name: p.name, address: p.address })),
+    version: 1, generatedAt, asOfDate, turnoverSync: true, mortgagePaymentSync: true,
+    properties: activeProperties.map(p => {
+      const valuation = (p.propertyValuations || []).filter(item => item.value > 0 && item.date <= asOfDate)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))[0];
+      return { id: p.id, name: p.name, address: p.address, currentValue: valuation?.value ?? p.currentValue, valuationDate: valuation?.date };
+    }),
     units: units.map(u => ({ id: u.id, propertyId: u.propertyId, name: u.name, status: u.status })),
     leases: leases.filter(l => l.status !== 'Ended' || Boolean(l.turnover) || Boolean(l.actualEndDate || l.endDate) && (l.actualEndDate || l.endDate) >= new Date(new Date(`${asOfDate}T00:00:00Z`).getTime() - 90 * 86400000).toISOString().slice(0,10)).map(l => ({ id: l.id, propertyId: l.propertyId, unit: l.unit, tenantName: l.tenantName, startDate: l.startDate, endDate: l.actualEndDate || l.endDate, monthlyRent: l.monthlyRent, status: l.status, billingCadence: l.billingCadence || 'monthly', turnover: l.turnover || null })),
     transactions: [...recordedTransactions].sort((a,b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))).slice(0,200).map(t => ({ id: t.id, propertyId: t.propertyId, unit: t.unit, date: t.date, type: t.type, category: t.category, description: t.description, vendor: t.vendor, amount: t.amount, reconciled: t.reconciled === true })),
     transactionCount: recordedTransactions.length,
     loans: loans.map(l => {
-      const last = loanPayments.filter(p => String(p.loanId) === String(l.id) && p.paymentDate <= asOfDate).sort((a,b) => b.paymentDate.localeCompare(a.paymentDate))[0];
+      const history = loanPayments.filter(p => String(p.loanId) === String(l.id)).sort((a,b) => b.paymentDate.localeCompare(a.paymentDate));
+      const last = history.find(p => p.paymentDate <= asOfDate);
+      const lastMobile = history.find(p => p.id?.startsWith('lp-mobile-'));
       const hasPayoffInputs = [l.currentBalance,l.rate,l.scheduledPI,l.defaultExtraPrincipal].every(value => value !== undefined && value !== null && Number.isFinite(Number(value))) && l.currentBalance > 0 && l.rate >= 0 && l.scheduledPI + l.defaultExtraPrincipal > l.currentBalance * l.rate / 1200;
       const payoff = hasPayoffInputs ? buildPlanningDebtPayoffAnalysis({ today: asOfDate, loans: [l] }) : null;
-      return { id: l.id, propertyId: l.propertyId, lender: l.lender, loanType: l.loanType, currentBalance: l.currentBalance, rate: l.rate, scheduledPI: l.scheduledPI, scheduledEscrow: l.scheduledEscrow, scheduledMortgageInsurance: l.scheduledMortgageInsurance, defaultExtraPrincipal: l.defaultExtraPrincipal, nextPayment: l.nextPayment, lastPaymentDate: last?.paymentDate, lastPaymentAmount: last?.totalPayment, projectedPayoffDate: payoff && payoff.currentMonthsToPayoff < 720 ? payoff.projectedPayoffDate : '' };
+      return { id: l.id, propertyId: l.propertyId, lender: l.lender, loanType: l.loanType, currentBalance: l.currentBalance, rate: l.rate, scheduledPI: l.scheduledPI, scheduledEscrow: l.scheduledEscrow, scheduledMortgageInsurance: l.scheduledMortgageInsurance, defaultExtraPrincipal: l.defaultExtraPrincipal, nextPayment: l.nextPayment, lastPaymentDate: last?.paymentDate, lastPaymentAmount: last?.totalPayment, projectedPayoffDate: payoff && payoff.currentMonthsToPayoff < 720 ? payoff.projectedPayoffDate : '', originatedOn: l.originatedOn, latestPaymentDate: history[0]?.paymentDate, lastMobilePaymentId: lastMobile?.id };
     }),
     workOrders: workOrders.filter(w => !['Completed','Closed','Canceled'].includes(w.status)).map(w => ({ id: w.id, propertyId: w.propertyId, unit: w.unit, title: w.title, priority: w.priority, status: w.status, reportedOn: w.reportedOn, dueDate: w.dueDate })),
   });

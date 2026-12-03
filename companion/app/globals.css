@@ -265,6 +265,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid #5477b4; outline-offs
 .snapshot-detail,.snapshot-line { padding: 10px 0; border-top: 1px solid #e1e8f4; font-size: 13px; }.snapshot-line { display: flex; justify-content: space-between; gap: 12px; }
 .snapshot-detail p,.snapshot-record p { font-size: 12px; line-height: 1.6; color: #58677c; }.overview-panel h3 { font-size: 14px; margin: 16px 0 10px; }
 .snapshot-values { font-size: 12px; }.snapshot-values div { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; border-top: 1px solid #e1e8f4; padding: 10px 0; }.snapshot-values dt { color: #58677c; }.snapshot-values dd { margin: 0; }
+.mortgage-summary h3 { margin-top: 0; }
+.mortgage-summary .snapshot-metrics strong { font-size: clamp(13px, 3.7vw, 21px); overflow-wrap: anywhere; }
+.mortgage-payment-form { margin-top: 12px; border-top: 1px solid #e1e8f4; padding-top: 8px; }
+.mortgage-payment-form .snapshot-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mortgage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media(max-width:360px) { .overview-panel { padding: 14px; }.snapshot-filters { grid-template-columns: minmax(0,1fr); }.workspace-nav button { font-size: 12px; } }
 .maintenance-fields label, .edit-fields label { display: grid; gap: 6px; }
 .edit-fields label span { font-size: 12px; color: #58677c; }
@@ -291,7 +296,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #5477b4; outline-offs
 .turnover-task.completed .turnover-check span { color: #5b746b; text-decoration: line-through; }
 .turnover-task details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #294f8d; }
 .turnover-task details summary::before { content: '+'; font-size: 19px; padding-right: 8px; }
-.turnover-task details[open] summary::before { content: '−'; }
+.turnover-task details[open] summary::before { content: '-'; }
 .turnover-task-fields { display: grid; gap: 13px; }
 .turnover-overdue { font-size: 12px; color: #a14a17; font-weight: 650; margin: 0 0 5px; }
 .turnover-camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
