@@ -2,9 +2,9 @@ import { normalizeDesktopSnapshot } from '../../companion/lib/desktop-snapshot.t
 import type { Property, Unit, Lease, Transaction, Loan, LoanPayment, WorkOrder } from '../models.ts';
 import { toLocalIsoDate } from '../lib/localDate.ts';
 import { buildPlanningDebtPayoffAnalysis } from '../domain/planning/financing.ts';
-import { getPropertyPurchaseValueSupport, PROPERTY_PURCHASE_VALUATION_SOURCE } from '../features/properties/propertyOperations.js';
-export function buildMobileCompanionSnapshot({ properties, units, leases, transactions, loans, loanPayments, workOrders, generatedAt = new Date().toISOString(), asOfDate = toLocalIsoDate(new Date(generatedAt)) }: {
-  properties: Property[]; units: Unit[]; leases: Lease[]; transactions: Transaction[]; loans: Loan[]; loanPayments: LoanPayment[]; workOrders: WorkOrder[]; generatedAt?: string; asOfDate?: string;
+import { estimatePropertyValueAtDate, getPropertyPurchaseValueSupport, PROPERTY_PURCHASE_VALUATION_SOURCE } from '../features/properties/propertyOperations.js';
+export function buildMobileCompanionSnapshot({ properties, units, leases, transactions, loans, loanPayments, workOrders, annualValueGrowthPct = 0, generatedAt = new Date().toISOString(), asOfDate = toLocalIsoDate(new Date(generatedAt)) }: {
+  properties: Property[]; units: Unit[]; leases: Lease[]; transactions: Transaction[]; loans: Loan[]; loanPayments: LoanPayment[]; workOrders: WorkOrder[]; annualValueGrowthPct?: number; generatedAt?: string; asOfDate?: string;
 }) {
   const activeProperties = properties.filter(p => !p.archivedAt);
   const propertyIds = new Set(activeProperties.map(p => p.id));
@@ -14,17 +14,26 @@ export function buildMobileCompanionSnapshot({ properties, units, leases, transa
     properties: activeProperties.map(p => {
       const valuations = p.propertyValuations || [];
       const purchase = getPropertyPurchaseValueSupport(p);
-      const valuation = valuations.filter(item => Number.isFinite(item.value) && item.value > 0 && item.date && item.date <= asOfDate && item.source !== PROPERTY_PURCHASE_VALUATION_SOURCE)
-        .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+      const eligible = valuations.filter(item => Number.isFinite(item.value) && item.value > 0 && item.date && item.date <= asOfDate)
+        .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      const valuation = eligible.find(item => item.source !== PROPERTY_PURCHASE_VALUATION_SOURCE);
       const manual = Number(p.currentValue);
       // The desktop current-value field can still carry a copied closing or future valuation.
       const manualIsCurrent = Number.isFinite(manual) && manual > 0 && manual !== purchase.value
         && manual !== Number(p.purchasePrice) && !valuations.some(item => item.date > asOfDate && item.value === manual);
+      const closing = eligible.find(item => item.source === PROPERTY_PURCHASE_VALUATION_SOURCE);
+      const basis = valuation ?? (manualIsCurrent
+        ? { value: manual, date: p.purchasedOn, source: 'Desktop current value' }
+        : closing ?? { value: Number(p.purchasePrice || 0), date: p.purchasedOn, source: 'Purchase price basis' });
+      const basisDate = basis.date || asOfDate;
+      const estimatedValue = estimatePropertyValueAtDate(basis.value, annualValueGrowthPct, basisDate, asOfDate);
       return {
         id: p.id, name: p.name, address: p.address, purchaseValue: purchase.value || null,
-        currentValue: valuation?.value ?? (manualIsCurrent ? manual : null),
-        valuationDate: valuation?.date,
-        valuationSource: valuation?.source || (manualIsCurrent && !valuation ? 'Desktop current value' : ''),
+        currentValue: estimatedValue > 0 ? estimatedValue : null,
+        valuationDate: estimatedValue > 0 ? basis.date : '',
+        valuationSource: estimatedValue > 0
+          ? (annualValueGrowthPct && basisDate < asOfDate ? `${basis.source || 'Recorded value'} � ${annualValueGrowthPct}%/yr planning growth` : basis.source)
+          : '',
       };
     }),
     units: units.map(u => ({ id: u.id, propertyId: u.propertyId, name: u.name, status: u.status })),

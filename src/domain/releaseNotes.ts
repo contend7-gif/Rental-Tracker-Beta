@@ -8,6 +8,16 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.16",
+    releaseDate: "2026-12-02",
+    title: "Sync current Planning estimates to the companion",
+    summary: "Show a current mortgage valuation using Rental Tracker’s desktop Planning growth rate, even when only the closing valuation is recorded.",
+    changes: [
+      "Send the current estimate and its calculation basis alongside the original purchase value.",
+      "Refresh the mobile snapshot when the desktop property value growth assumption changes.",
+    ],
+  },
+  {
     version: "1.11.15",
     releaseDate: "2026-12-02",
     title: "Compare current and purchase-value mortgage equity",

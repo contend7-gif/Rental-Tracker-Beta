@@ -41,8 +41,20 @@ test('mortgage valuation comparison keeps purchase value distinct and ignores fu
   assert.equal(snapshot.mortgageValuationComparison, true);
   assert.deepEqual(snapshot.properties.map(p => [p.purchaseValue, p.currentValue, p.valuationDate, p.valuationSource]), [
     [254000, 259000, '2026-11-01', 'Manual estimate'],
-    [254000, null, '', ''],
-    [254000, null, '', ''],
+    [254000, 254000, '2025-12-30', 'Purchase / closing'],
+    [254000, 254000, '2025-12-30', 'Purchase / closing'],
     [254000, 260000, '', 'Desktop current value'],
   ]);
+});
+
+test('rolls the closing valuation forward using desktop planning growth', () => {
+  const snapshot = buildMobileCompanionSnapshot({
+    asOfDate: '2026-12-30', annualValueGrowthPct: 3,
+    properties: [{ id: 'p', propertyValuations: [{ value: 254000, date: '2025-12-30', source: 'Purchase / closing' }] }],
+    units: [], leases: [], transactions: [], loans: [], loanPayments: [], workOrders: [],
+  } as never);
+  const property = snapshot.properties[0];
+  assert.equal(property.purchaseValue, 254000);
+  assert.equal(property.currentValue, 261614.87);
+  assert.match(property.valuationSource, /3%\/yr planning growth/);
 });

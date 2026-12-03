@@ -995,7 +995,7 @@ function AppContent() {
     workOrders,
   });
 
-  const companionSnapshot = useMemo(() => buildMobileCompanionSnapshot(appSettings.mobileCompanionSnapshotEnabled ? { properties, units, leases, transactions, loans, loanPayments, workOrders, asOfDate: todayIso } : { properties: [], units: [], leases: [], transactions: [], loans: [], loanPayments: [], workOrders: [], asOfDate: todayIso }), [appSettings.mobileCompanionSnapshotEnabled, properties, units, leases, transactions, loans, loanPayments, workOrders, todayIso]);
+  const companionSnapshot = useMemo(() => buildMobileCompanionSnapshot(appSettings.mobileCompanionSnapshotEnabled ? { properties, units, leases, transactions, loans, loanPayments, workOrders, annualValueGrowthPct: Number(planningAssumptions?.annualValueGrowthPct || 0), asOfDate: todayIso } : { properties: [], units: [], leases: [], transactions: [], loans: [], loanPayments: [], workOrders: [], asOfDate: todayIso }), [appSettings.mobileCompanionSnapshotEnabled, properties, units, leases, transactions, loans, loanPayments, workOrders, planningAssumptions?.annualValueGrowthPct, todayIso]);
   const companionTurnoverLatest = useRef({ leases, documents, leaseDraft });
   companionTurnoverLatest.current = { leases, documents, leaseDraft };
   const companionMortgageLatest = useRef(null);
