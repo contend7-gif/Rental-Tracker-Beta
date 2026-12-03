@@ -6,6 +6,7 @@ import type { MortgagePaymentReceipt } from '@/lib/mortgage-payment';
 import { MortgagePaymentForm } from './MortgagePaymentForm';
 const money = (v: number | null) => v === null ? 'Not recorded' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
 const compactMoney = (v: number | null) => v === null ? 'Unavailable' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
+const percent = (v: number | null) => v === null ? 'Unavailable' : `${v.toFixed(1)}%`;
 const displayDate = (v: string) => v ? new Date(`${v}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not recorded';
 export function DesktopOverview({ active }: { active: boolean }) {
   const [snapshot, setSnapshot] = useState<DesktopSnapshot | null>(null);
@@ -38,6 +39,9 @@ export function DesktopOverview({ active }: { active: boolean }) {
   const properties = snapshot?.properties.filter(p => propertyId === 'all' || p.id === propertyId) || [];
   const leases = scoped(snapshot?.leases || []).filter(lease => lease.status !== 'Ended'), work = scoped(snapshot?.workOrders || []), loans = scoped(snapshot?.loans || []);
   const mortgageSummary = summarizeMortgages(properties, loans);
+  const selectedValuation = properties.length === 1 ? properties[0] : null;
+  const valuationDetail = [selectedValuation?.valuationSource, selectedValuation?.valuationDate && displayDate(selectedValuation.valuationDate)]
+    .filter(Boolean).join(' · ');
   const tx = scoped(snapshot?.transactions || []).filter(t => (type === 'all' || t.type === type) && `${t.description} ${t.vendor} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
   const events = [...leases.filter(l => l.endDate).map(l => ({ id:`lease-${l.id}`, propertyId:l.propertyId, date:l.endDate, title:`Lease ending · ${l.tenantName || l.unit}` })), ...work.filter(w => w.dueDate).map(w => ({ id:`work-${w.id}`, propertyId:w.propertyId, date:w.dueDate, title:w.title })), ...loans.filter(l => l.nextPayment).map(l => ({ id:`loan-${l.id}`, propertyId:l.propertyId, date:l.nextPayment, title:`Mortgage payment · ${l.lender}` }))].filter(e => e.date >= (snapshot?.asOfDate || '')).sort((a,b) => a.date.localeCompare(b.date)).slice(0,8);
   return <section hidden={!active} className="overview-panel" aria-labelledby="desktop-overview-title">
@@ -71,15 +75,24 @@ export function DesktopOverview({ active }: { active: boolean }) {
           <h3>{propertyId === 'all' ? 'Portfolio' : propertyName(propertyId)}</h3>
           <div className="snapshot-metrics">
             <div><strong>{compactMoney(mortgageSummary.debt)}</strong><span>Combined debt</span></div>
-            <div><strong>{compactMoney(mortgageSummary.equity)}</strong><span>Estimated equity</span></div>
-            <div><strong>{mortgageSummary.loanToValue === null ? 'Unavailable' : `${mortgageSummary.loanToValue.toFixed(1)}%`}</strong><span>Combined loan-to-value</span></div>
+            <div><strong>{compactMoney(mortgageSummary.equity)}</strong><span>{snapshot.mortgageValuationComparison ? 'Estimated equity' : 'Equity at recorded value'}</span></div>
+            <div><strong>{percent(mortgageSummary.loanToValue)}</strong><span>{snapshot.mortgageValuationComparison ? 'Current estimated LTV' : 'LTV at recorded value'}</span></div>
           </div>
           <dl className="snapshot-values">
-            <div><dt>Recorded property value{properties.length === 1 && properties[0].valuationDate ? ` · ${displayDate(properties[0].valuationDate)}` : ''}</dt><dd>{money(mortgageSummary.value)}</dd></div>
+            <div>
+              <dt>{snapshot.mortgageValuationComparison ? 'Current value estimate' : 'Recorded property value'}{valuationDetail && <small className="valuation-detail">{valuationDetail}</small>}</dt>
+              <dd>{money(mortgageSummary.value)}</dd>
+            </div>
+            {snapshot.mortgageValuationComparison && <>
+              <div><dt>Purchase / closing value</dt><dd>{money(mortgageSummary.purchaseValue)}</dd></div>
+              <div><dt>Combined LTV at purchase value</dt><dd>{percent(mortgageSummary.purchaseLoanToValue)}</dd></div>
+              <div><dt>Equity at purchase value</dt><dd>{money(mortgageSummary.purchaseEquity)}</dd></div>
+            </>}
             <div><dt>Scheduled monthly payments</dt><dd>{money(mortgageSummary.scheduledPayment)}</dd></div>
             <div><dt>Next recorded due date</dt><dd>{displayDate(mortgageSummary.nextDue)}</dd></div>
           </dl>
-          {mortgageSummary.value === null && <p className="snapshot-help">Add a current value for each property in this view on the laptop to see equity and loan-to-value.</p>}
+          {!snapshot.mortgageValuationComparison && <p className="snapshot-help">Sync from the updated desktop app to compare purchase and current values.</p>}
+          {snapshot.mortgageValuationComparison && mortgageSummary.value === null && <p className="snapshot-help">Add a current valuation on the laptop for each property in this view to see current equity and LTV.</p>}
         </div>}
         {snapshot.mortgagePaymentSync && loans.length > 0 && <p className="snapshot-help">Log payments after they post with your lender. Queued entries sync while the desktop app is open.</p>}
         {!snapshot.mortgagePaymentSync && loans.length > 0 && <p className="snapshot-help">Update and sync the desktop app to log payments from your phone.</p>}

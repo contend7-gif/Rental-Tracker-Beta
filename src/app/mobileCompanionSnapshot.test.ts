@@ -24,3 +24,25 @@ test('desktop snapshot sends only active-property records, recent transactions, 
   assert.equal(snapshot.loans[0].lastPaymentDate,'2026-10-01'); assert.equal(snapshot.loans[0].lastPaymentAmount,910);
   assert.equal(snapshot.workOrders.length,0); assert.equal(JSON.stringify(snapshot).includes('private-'),false);
 });
+
+test('mortgage valuation comparison keeps purchase value distinct and ignores future records', () => {
+  const closing = { value: 254000, date: '2025-12-30', source: 'Purchase / closing' };
+  const current = { value: 259000, date: '2026-11-01', source: 'Manual estimate' };
+  const future = { value: 270000, date: '2026-12-31', source: 'Appraisal' };
+  const snapshot = buildMobileCompanionSnapshot({
+    asOfDate: '2026-12-02', properties: [
+      { id: 'current', purchasePrice: 254000, currentValue: 270000, propertyValuations: [future, closing, current] },
+      { id: 'closing', purchasePrice: 254000, currentValue: 254000, propertyValuations: [closing] },
+      { id: 'future', purchasePrice: 254000, currentValue: 270000, propertyValuations: [closing, future] },
+      { id: 'legacy', purchasePrice: 254000, currentValue: 260000 },
+    ],
+    units: [], leases: [], transactions: [], loans: [], loanPayments: [], workOrders: [],
+  } as never);
+  assert.equal(snapshot.mortgageValuationComparison, true);
+  assert.deepEqual(snapshot.properties.map(p => [p.purchaseValue, p.currentValue, p.valuationDate, p.valuationSource]), [
+    [254000, 259000, '2026-11-01', 'Manual estimate'],
+    [254000, null, '', ''],
+    [254000, null, '', ''],
+    [254000, 260000, '', 'Desktop current value'],
+  ]);
+});

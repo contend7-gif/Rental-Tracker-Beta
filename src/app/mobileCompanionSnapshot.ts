@@ -2,6 +2,7 @@ import { normalizeDesktopSnapshot } from '../../companion/lib/desktop-snapshot.t
 import type { Property, Unit, Lease, Transaction, Loan, LoanPayment, WorkOrder } from '../models.ts';
 import { toLocalIsoDate } from '../lib/localDate.ts';
 import { buildPlanningDebtPayoffAnalysis } from '../domain/planning/financing.ts';
+import { getPropertyPurchaseValueSupport, PROPERTY_PURCHASE_VALUATION_SOURCE } from '../features/properties/propertyOperations.js';
 export function buildMobileCompanionSnapshot({ properties, units, leases, transactions, loans, loanPayments, workOrders, generatedAt = new Date().toISOString(), asOfDate = toLocalIsoDate(new Date(generatedAt)) }: {
   properties: Property[]; units: Unit[]; leases: Lease[]; transactions: Transaction[]; loans: Loan[]; loanPayments: LoanPayment[]; workOrders: WorkOrder[]; generatedAt?: string; asOfDate?: string;
 }) {
@@ -9,11 +10,22 @@ export function buildMobileCompanionSnapshot({ properties, units, leases, transa
   const propertyIds = new Set(activeProperties.map(p => p.id));
   const recordedTransactions = transactions.filter(t => t.status !== 'voided' && propertyIds.has(t.propertyId));
   return normalizeDesktopSnapshot({
-    version: 1, generatedAt, asOfDate, turnoverSync: true, mortgagePaymentSync: true,
+    version: 1, generatedAt, asOfDate, turnoverSync: true, mortgagePaymentSync: true, mortgageValuationComparison: true,
     properties: activeProperties.map(p => {
-      const valuation = (p.propertyValuations || []).filter(item => item.value > 0 && item.date <= asOfDate)
-        .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))[0];
-      return { id: p.id, name: p.name, address: p.address, currentValue: valuation?.value ?? p.currentValue, valuationDate: valuation?.date };
+      const valuations = p.propertyValuations || [];
+      const purchase = getPropertyPurchaseValueSupport(p);
+      const valuation = valuations.filter(item => Number.isFinite(item.value) && item.value > 0 && item.date && item.date <= asOfDate && item.source !== PROPERTY_PURCHASE_VALUATION_SOURCE)
+        .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+      const manual = Number(p.currentValue);
+      // The desktop current-value field can still carry a copied closing or future valuation.
+      const manualIsCurrent = Number.isFinite(manual) && manual > 0 && manual !== purchase.value
+        && manual !== Number(p.purchasePrice) && !valuations.some(item => item.date > asOfDate && item.value === manual);
+      return {
+        id: p.id, name: p.name, address: p.address, purchaseValue: purchase.value || null,
+        currentValue: valuation?.value ?? (manualIsCurrent ? manual : null),
+        valuationDate: valuation?.date,
+        valuationSource: valuation?.source || (manualIsCurrent && !valuation ? 'Desktop current value' : ''),
+      };
     }),
     units: units.map(u => ({ id: u.id, propertyId: u.propertyId, name: u.name, status: u.status })),
     leases: leases.filter(l => l.status !== 'Ended' || Boolean(l.turnover) || Boolean(l.actualEndDate || l.endDate) && (l.actualEndDate || l.endDate) >= new Date(new Date(`${asOfDate}T00:00:00Z`).getTime() - 90 * 86400000).toISOString().slice(0,10)).map(l => ({ id: l.id, propertyId: l.propertyId, unit: l.unit, tenantName: l.tenantName, startDate: l.startDate, endDate: l.actualEndDate || l.endDate, monthlyRent: l.monthlyRent, status: l.status, billingCadence: l.billingCadence || 'monthly', turnover: l.turnover || null })),

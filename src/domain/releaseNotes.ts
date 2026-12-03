@@ -8,6 +8,16 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.15",
+    releaseDate: "2026-12-02",
+    title: "Compare current and purchase-value mortgage equity",
+    summary: "See combined loan-to-value and equity at your current estimate and the value recorded at purchase.",
+    changes: [
+      "Show the latest eligible valuation with its source and date in the Mobile Companion.",
+      "Keep the purchase comparison available when a current estimate is missing.",
+    ],
+  },
+  {
     version: "1.11.14",
     releaseDate: "2026-12-02",
     title: "Mortgage payments and equity on mobile",
