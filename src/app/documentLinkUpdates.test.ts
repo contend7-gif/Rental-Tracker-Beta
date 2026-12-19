@@ -35,7 +35,7 @@ test("linking a transaction updates scope and removes supporting-only state", ()
   assert.equal(update.expenseReviewDismissedAt, undefined);
 });
 
-test("linking a lease reopens both expense and work-order review state", () => {
+test("linking a lease leaves work-order dismissal untouched", () => {
   const update = buildDocumentLinkUpdate(document, { id: "l1", kind: "lease" });
   assert.equal(update.leaseId, "l1");
   assert.equal(update.expenseReviewDismissedAt, undefined);

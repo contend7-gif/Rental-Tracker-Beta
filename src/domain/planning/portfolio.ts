@@ -5,6 +5,7 @@ import { matchesPropertyScope, sumLoanBalance, scheduledRentForDate, clampPct, a
 import { currentAdjustedDebtService } from "./financing.ts";
 import { formatUnitLabel } from "../unitLabels.js";
 import { buildPlanningForecastRerentAssumptions } from "./forecast.ts";
+import { leaseIsOpenEnded } from "../leaseTerms.js";
 
 export function buildPlanningPropertySnapshots(args: {
   today: string;
@@ -93,8 +94,9 @@ export function buildPlanningMilestones(args: {
         });
       }
       const endDate = lease.actualEndDate || lease.endDate;
-      if (endDate >= args.today && endDate <= horizonEnd) {
+      if (!leaseIsOpenEnded(lease) && endDate >= args.today && endDate <= horizonEnd) {
         milestones.push({
+          leaseEnd: true,
           propertyId: lease.propertyId,
           propertyName: propertyNameById[lease.propertyId] || lease.propertyId,
           date: endDate,

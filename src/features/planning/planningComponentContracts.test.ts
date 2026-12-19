@@ -72,7 +72,7 @@ test("rent planning labels owner-occupied target rent as hypothetical", () => {
 
   assert.match(source, /Owner-occupied hypothetical/, "Owner-occupied rent upside should be explicitly labeled");
   assert.match(source, /Not in the current rent roll unless converted to a rental or scenario override/, "Owner-occupied upside should not read as live rent-roll upside");
-  assert.match(source, /row\.nextTurnoverDate === "2026-08-09"/, "Unit 616 lease end milestone should remain prominent and dated");
+  assert.match(source, /row\.nextTurnoverDate === turnoverPlanner\.summary\.soonestTurnoverDate/);
 });
 
 test("planning surfaces use shared unit labels and signed rent wording", () => {
@@ -83,7 +83,7 @@ test("planning surfaces use shared unit labels and signed rent wording", () => {
   const rentSource = readFileSync(new URL("./PlanningRentTab.jsx", import.meta.url), "utf8");
 
   assert.match(domainSource, /formatUnitLabel\(lease\.unit\)/, "Planning milestones should not prepend Unit manually");
-  assert.match(recommendationSource, /Prepare for \$\{formatUnitLabel\(turnoverCandidate\.unit\)\} turnover/, "Turnover recommendations should use stable-plan wording and clean unit labels");
+  assert.match(recommendationSource, /Review \$\{formatUnitLabel\(turnoverCandidate\.unit\)\} renewal assumptions/, "Turnover recommendations should use stable-plan wording and clean unit labels");
   assert.match(overviewSource, /Signed rent roll now/, "Overview should distinguish signed rent from modeled rent");
   assert.match(overviewSource, /Change vs current:/, "Current vs planned delta should be explicitly labeled");
   assert.match(sharedSource, /Signed current rent roll/, "Detailed metrics should distinguish signed current rent");

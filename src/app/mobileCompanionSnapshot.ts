@@ -32,7 +32,7 @@ export function buildMobileCompanionSnapshot({ properties, units, leases, transa
         currentValue: estimatedValue > 0 ? estimatedValue : null,
         valuationDate: estimatedValue > 0 ? basis.date : '',
         valuationSource: estimatedValue > 0
-          ? (annualValueGrowthPct && basisDate < asOfDate ? `${basis.source || 'Recorded value'} � ${annualValueGrowthPct}%/yr planning growth` : basis.source)
+          ? (annualValueGrowthPct && basisDate < asOfDate ? `${basis.source || 'Recorded value'} · ${annualValueGrowthPct}%/yr planning growth` : basis.source)
           : '',
       };
     }),

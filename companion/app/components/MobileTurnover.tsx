@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LocalPhoto } from './LocalPhoto';
 import { blankTurnover, cleanTurnover, mergeTurnover, type TurnoverChecklist, type TurnoverRecord, type TurnoverTask } from '@/lib/turnover-contract';
 import { prepareTurnoverPhoto } from '@/lib/turnover-photo';
 
@@ -9,20 +10,20 @@ type Draft = { leaseId: string; revision: number; base: TurnoverChecklist | null
 type PendingPhoto = { id: string; taskId: string; file: File };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const localDay = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
-function SelectedPhoto({ file }: { file: File }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => { const value = URL.createObjectURL(file); setUrl(value); return () => URL.revokeObjectURL(value); }, [file]);
-  return url ? <img src={url} alt={`Selected photo: ${file.name}`} /> : null;
-}
 export function MobileTurnover({ active, draftOwner }: { active: boolean; draftOwner: string }) {
   const [overview, setOverview] = useState<Overview | null>(null), [leaseId, setLeaseId] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null), [pending, setPending] = useState<PendingPhoto[]>([]);
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   const [newTask, setNewTask] = useState(''), [changedElsewhere, setChangedElsewhere] = useState<TurnoverRecord | null>(null);
-  const selectedLeaseRef = useRef(leaseId); selectedLeaseRef.current = leaseId;
+  const [checkedAt, setCheckedAt] = useState(0);
+  const selectedLeaseRef = useRef(leaseId);
   const inFlight = useRef(false), draftRef = useRef(draft), pendingRef = useRef(pending), saving = useRef(false);
-  draftRef.current = draft; pendingRef.current = pending;
-  const key = (id: string) => `rental-companion:turnover:v1:${draftOwner}:${id}`;
+  useLayoutEffect(() => {
+    selectedLeaseRef.current = leaseId;
+    draftRef.current = draft;
+    pendingRef.current = pending;
+  }, [leaseId, draft, pending]);
+  const key = useCallback((id: string) => `rental-companion:turnover:v1:${draftOwner}:${id}`, [draftOwner]);
   const dirty = Boolean(draft && !same(draft.base, draft.checklist));
   const record = overview?.records.find(r => r.leaseId === leaseId), lease = overview?.leases.find(l => l.id === leaseId);
   const readDraft = (id: string, saved: TurnoverRecord) => {
@@ -61,14 +62,27 @@ export function MobileTurnover({ active, draftOwner }: { active: boolean; draftO
         }
       }
     } catch (error) { setError(error instanceof Error ? error.message : 'Checklists could not refresh.'); }
-    finally { setLoading(false); inFlight.current = false; }
+    finally { setCheckedAt(Date.now()); setLoading(false); inFlight.current = false; }
   }, []);
-  useEffect(() => { if (!active) return; void load(); const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000); const online = () => void load(); window.addEventListener('online', online); return () => { clearInterval(timer); window.removeEventListener('online', online); }; }, [active, load]);
+  useEffect(() => {
+    if (!active) return;
+    const initial = window.setTimeout(load, 0);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000);
+    window.addEventListener('online', load);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+      window.removeEventListener('online', load);
+    };
+  }, [active, load]);
   useEffect(() => {
     if (!draft) return;
     try { if (same(draft.base, draft.checklist)) localStorage.removeItem(key(draft.leaseId)); else localStorage.setItem(key(draft.leaseId), JSON.stringify(draft)); }
-    catch { setError('Phone draft storage is unavailable. Keep this page open until you save.'); }
-  }, [draft, draftOwner]);
+    catch {
+      const notice = window.setTimeout(() => setError('Phone draft storage is unavailable. Keep this page open until you save.'), 0);
+      return () => window.clearTimeout(notice);
+    }
+  }, [draft, key]);
   useEffect(() => {
     const protect = (event: BeforeUnloadEvent) => { if (saving.current || pendingRef.current.length || (draftRef.current && !same(draftRef.current.base, draftRef.current.checklist))) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', protect); return () => window.removeEventListener('beforeunload', protect);
@@ -114,7 +128,7 @@ export function MobileTurnover({ active, draftOwner }: { active: boolean; draftO
     finally { saving.current = false; setBusy(false); }
   }
   const completed = draft?.checklist.tasks.filter(t => t.completedAt).length || 0;
-  const stale = overview?.generatedAt && Date.now() - Date.parse(overview.generatedAt) > 24 * 60 * 60 * 1000;
+  const stale = overview?.generatedAt && checkedAt - Date.parse(overview.generatedAt) > 24 * 60 * 60 * 1000;
   return <section hidden={!active} className="turnover-panel" aria-labelledby="turnover-title">
     <div className="section-heading"><div><p className="step-label">BETWEEN STAYS</p><h2 id="turnover-title">Turnover checklists</h2></div><button className="secondary-button" type="button" onClick={() => void load()} disabled={loading || busy}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
     {error && <p className="alert error" role="alert">{error}</p>}
@@ -137,7 +151,8 @@ export function MobileTurnover({ active, draftOwner }: { active: boolean; draftO
           {task.dueDate && <p className={!task.completedAt && task.dueDate < localDay() ? 'turnover-overdue' : 'snapshot-help'}>{!task.completedAt && task.dueDate < localDay() ? 'Overdue · ' : 'Due '}{task.dueDate}</p>}
           <details><summary>Notes, date &amp; photos{task.photoIds.length ? ` · ${task.photoIds.length} photos` : ''}</summary><div className="turnover-task-fields"><label>Due date<input aria-label={`Due date: ${task.title}`} type="date" value={task.dueDate} onChange={event => editTask(task.id, { dueDate: event.target.value })} /></label><label>Notes<textarea aria-label={`Notes: ${task.title}`} rows={3} maxLength={4000} value={task.notes} placeholder="Condition, supplies, or follow-up" onChange={event => editTask(task.id, { notes: event.target.value })} /></label>
             <div className="turnover-camera-actions"><label className="secondary-button">Take photo<input aria-label={`Take photo: ${task.title}`} type="file" accept="image/*" capture="environment" onChange={event => { selectPhotos(task.id, event.target.files); event.target.value = ''; }} /></label><label className="secondary-button">Choose photos<input aria-label={`Choose photos: ${task.title}`} type="file" accept="image/*" multiple onChange={event => { selectPhotos(task.id, event.target.files); event.target.value = ''; }} /></label></div>
-            <div className="turnover-photos">{task.photoIds.map(id => { const photo = record.photos.find(p => p.id === id); return <div key={id}>{photo ? <a href={`/api/turnover-photos/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer"><img src={`/api/turnover-photos/${encodeURIComponent(id)}`} alt={photo.name} loading="lazy" /><span>View {photo.name}</span></a> : <p>Photo is still on desktop. Open the updated desktop app to share it.</p>}<button type="button" className="text-button" onClick={() => editTask(task.id, { photoIds: task.photoIds.filter(p => p !== id) })}>Unlink photo</button></div>; })}{pending.filter(p => p.taskId === task.id).map(photo => <div key={photo.id}><SelectedPhoto file={photo.file} /><span>{photo.file.name} · not uploaded</span><button type="button" className="text-button" onClick={() => setPending(current => current.filter(p => p.id !== photo.id))}>Remove selected photo</button></div>)}</div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- Private photos require the signed-in browser session. */}
+          <div className="turnover-photos">{task.photoIds.map(id => { const photo = record.photos.find(p => p.id === id); return <div key={id}>{photo ? <a href={`/api/turnover-photos/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer"><img src={`/api/turnover-photos/${encodeURIComponent(id)}`} alt={photo.name} loading="lazy" /><span>View {photo.name}</span></a> : <p>Photo is still on desktop. Open the updated desktop app to share it.</p>}<button type="button" className="text-button" onClick={() => editTask(task.id, { photoIds: task.photoIds.filter(p => p !== id) })}>Unlink photo</button></div>; })}{pending.filter(p => p.taskId === task.id).map(photo => <div key={photo.id}><LocalPhoto file={photo.file} alt={`Selected photo: ${photo.file.name}`} /><span>{photo.file.name} · not uploaded</span><button type="button" className="text-button" onClick={() => setPending(current => current.filter(p => p.id !== photo.id))}>Remove selected photo</button></div>)}</div>
           </div></details>
         </article>)}<div className="turnover-add-task"><label>Additional task<input aria-label="New mobile turnover task" maxLength={240} value={newTask} onChange={event => setNewTask(event.target.value)} placeholder="e.g. Replace spare towels" /></label><button className="secondary-button" type="button" disabled={!newTask.trim() || draft.checklist.tasks.length >= 100} onClick={() => { setDraft({ ...draft, checklist: { ...draft.checklist, tasks: [...draft.checklist.tasks, { id: crypto.randomUUID(), title: newTask.trim(), dueDate: '', completedAt: '', notes: '', photoIds: [] }] } }); setNewTask(''); }}>Add task</button></div></fieldset>
         <div className="turnover-save"><div><span>{pending.length ? `${pending.length} photos selected · save before changing lease` : dirty ? 'Text draft kept on this phone' : 'Checklist saved'}</span>{message && <p role="status">{message}</p>}{error && <p className="turnover-overdue">{error}</p>}</div><button className="primary-button" type="button" disabled={busy || Boolean(changedElsewhere) || Boolean(record.conflict)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save turnover'}</button></div>

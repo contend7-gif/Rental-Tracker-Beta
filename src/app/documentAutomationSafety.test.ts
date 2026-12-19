@@ -71,3 +71,8 @@ test("utility duplicate matching uses scope date amount and invoice or vendor", 
     vendor: "City Water",
   }, [existing]), null);
 });
+
+test("dismissed work orders cannot be auto-created from cached suggestions", () => {
+  assert.equal(canAutoCreateWorkOrderSuggestion({ workOrderReviewDismissedAt: "2026-12-19" },
+    { title: "Light repair", propertyId: "p", confidence: "high" }, { hasLinkedWorkOrder: false }), false);
+});

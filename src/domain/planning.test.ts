@@ -1312,3 +1312,62 @@ test("buildPlanningReviewInbox surfaces due-soon planning work and stale assumpt
   assert.ok(inbox.some((item) => item.title.includes("Decide what happens after the signed leases end")));
   assert.ok(inbox.some((item) => item.title.includes("Fund the next capital target")));
 });
+
+test("stale renewal is review-only and the 15th determines the first month of modeled rent", () => {
+  const data = {
+    today: "2026-12-19",
+    propertyId: "p1",
+    properties: [{ id: "p1", name: "Duplex", address: "614-616 Main", type: "Duplex", currentValue: 260000 }],
+    transactions: [],
+    leases: [
+      { id: "l1", propertyId: "p1", unit: "616", tenantName: "Tenant 616", startDate: "2025-09-21", endDate: "2027-01-02", monthlyRent: 1400, rentalType: "Long-term", utilitiesIncluded: false, monthToMonthAfterTerm: false, extensionTermMonths: 0, status: "Active", notes: "" },
+    ],
+    loans: [],
+    usePeriods: [],
+    units: [
+      { id: "u1", propertyId: "p1", name: "614", status: "Owner-Occupied" },
+      { id: "u2", propertyId: "p1", name: "616", status: "Rental" },
+    ],
+    assumptions: {
+      horizonMonths: 6,
+      annualRentGrowthPct: 0,
+      annualExpenseGrowthPct: 0,
+      annualValueGrowthPct: 0,
+      vacancyRatePct: 0,
+      monthlyCapexReserve: 0,
+    },
+    rentStrategies: [
+      { propertyId: "p1", unit: "616", targetRent: 1600, renewalStart: "2026-08-25", renewalTermMonths: 12 },
+    ],
+    turnoverInputs: [
+      { propertyId: "p1", unit: "616", downtimeDays: 21, leasingFeePct: 4, concessionWeeks: 0, makeReadyCost: 0 },
+    ],
+    forecastOptions: {
+      assumeRerentAfterTurnover: true,
+      rerentRentSource: "target",
+      rerentTermMonths: 12,
+    },
+  } as const;
+  const input = JSON.parse(JSON.stringify(data));
+  const planner = buildPlanningTurnoverPlanner({ ...input, strategies: input.rentStrategies });
+  const row = planner.rows.find(item => item.unit === "616")!;
+  assert.equal(row.milestoneKind, "Lease end");
+  assert.equal(row.nextTurnoverDate, "2027-01-02");
+  assert.equal(row.usableRenewal, "");
+  assert.match(row.renewalWarning!, /predates/);
+  const result = buildPlanningProjection(input);
+  const moves = buildPlanningRecommendedMoves({ summary: result.summary, reserveGap: 0,
+    decisionComparison: {} as never, turnoverRows: planner.rows });
+  assert.match(moves.find(move => move.id === "turnover-plan")!.detail, /Confirm renewal/);
+  assert.equal(result.rows[0].scheduledRent, 0);
+  assert.equal(result.rows[0].effectiveRent, 0);
+  assert.match(result.rows[0].driverDetail, /2027-01-24.*15th/);
+  assert.equal(result.rows[1].effectiveRent, 1600);
+  assert.deepEqual(result.rows, buildPlanningProjection({ ...input, rentStrategies: [{ ...input.rentStrategies[0], renewalStart: "" }] }).rows);
+  for (const [downtimeDays, expected] of [[12, 1600], [13, 0]]) {
+    const scenario = buildPlanningProjection({ ...input, turnoverInputs: [{ ...input.turnoverInputs[0], downtimeDays }] });
+    assert.equal(scenario.rows[0].scheduledRent, expected);
+  }
+  assert.equal(buildPlanningTurnoverPlanner({ ...input, leases: [], strategies: input.rentStrategies }).summary.soonestTurnoverDate, "");
+  assert.deepEqual(input, data);
+});

@@ -1,3 +1,4 @@
+import { normalizeLeaseAgreementType } from "../leaseTerms.js";
 import type { Property, Unit, Lease } from "../../models.ts";
 import type { PlanningScenarioUnitOverride, PlanningRentStrategyInput, PlanningRentStrategyRow, PlanningRentStrategySummary, PlanningTurnoverInput, PlanningTurnoverRow, PlanningTurnoverSummary } from "./types.ts";
 import { overrideKey, applyPlanningScenarioOverrides } from "./scenarios.ts";
@@ -54,7 +55,7 @@ export function buildPlanningRentStrategy(args: {
         suggestedIncrease: Math.round(suggestedIncrease * 100) / 100,
         suggestedIncreasePct: Math.round(suggestedIncreasePct * 1000) / 1000,
         annualizedUpside: Math.round((suggestedIncrease * 12) * 100) / 100,
-        renewalStart: String(strategy.renewalStart || activeLease?.endDate || ""),
+        renewalStart: String(strategy.renewalStart || ""),
         renewalTermMonths: Math.max(0, Number(strategy.renewalTermMonths || 12)),
         notes: String(strategy.notes || ""),
       };
@@ -107,7 +108,18 @@ export function buildPlanningTurnoverPlanner(args: {
         leases: args.leases,
         today: args.today,
       }) || 0));
-      const nextTurnoverDate = String(strategy?.renewalStart || activeLease?.endDate || nextLease?.startDate || "");
+      const renewal = strategy?.renewalStart || "";
+      const leaseEnd = activeLease?.actualEndDate ||
+        (activeLease && normalizeLeaseAgreementType(activeLease) === "fixed_term" ? activeLease.endDate : "");
+      const renewalWarning = renewal && renewal < args.today
+        ? `Renewal start ${renewal} predates the plan. Review this saved assumption.`
+        : renewal && leaseEnd && renewal <= leaseEnd
+          ? `Renewal start ${renewal} overlaps the current lease. Review this assumption.` : "";
+      const usableRenewal = renewalWarning ? "" : renewal;
+      // This is a review milestone, never evidence that the tenant will vacate.
+      const nextTurnoverDate = leaseEnd >= args.today ? leaseEnd : usableRenewal || nextLease?.startDate || "";
+      const milestoneKind = leaseEnd && nextTurnoverDate === leaseEnd ? "Lease end"
+        : usableRenewal ? "Planned renewal" : nextLease ? "Lease start" : "";
       const makeReadyCost = Math.max(0, Number(plan?.makeReadyCost || 0));
       const downtimeDays = Math.max(0, Number(plan?.downtimeDays ?? 21));
       const leasingFeePct = Math.max(0, Number(plan?.leasingFeePct ?? 4));
@@ -123,7 +135,7 @@ export function buildPlanningTurnoverPlanner(args: {
         propertyName: property?.name || unit.propertyId,
         unit: unit.name,
         monthlyRent: Math.round(monthlyRent * 100) / 100,
-        nextTurnoverDate,
+        nextTurnoverDate, milestoneKind, renewalWarning, usableRenewal,
         monthsUntilTurnover: nextTurnoverDate ? Math.max(0, monthDifference(args.today, nextTurnoverDate)) : 0,
         makeReadyCost: Math.round(makeReadyCost * 100) / 100,
         downtimeDays: Math.round(downtimeDays),

@@ -19,7 +19,7 @@ type UtilitySectionCandidate = {
   vendor?: string;
 };
 
-type AutomationDocument = Pick<DocumentItem, "name" | "type" | "extractedText" | "transactionId">;
+type AutomationDocument = Pick<DocumentItem, "name" | "type" | "extractedText" | "transactionId" | "workOrderReviewDismissedAt">;
 
 function documentLooksLikeEstimate(document?: Partial<AutomationDocument> | null): boolean {
   const text = `${document?.name || ""} ${document?.type || ""} ${document?.extractedText || ""}`.toLowerCase();
@@ -55,6 +55,7 @@ export function canAutoCreateWorkOrderSuggestion(
   return Boolean(
     suggestion &&
     suggestion.confidence === "high" &&
+    !document?.workOrderReviewDismissedAt &&
     !options.hasLinkedWorkOrder &&
     suggestion.propertyId &&
     suggestion.title &&

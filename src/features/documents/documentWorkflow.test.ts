@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   getDocumentPrimaryAction,
+  getDocumentSecondaryActions,
   getDocumentWorkflowStatus,
   isDocumentReviewed,
   removeSupportingOnlyTag,
@@ -159,4 +160,13 @@ test("attach options prioritize property, unit, then text relevance", () => {
   ]);
 
   assert.deepEqual(ranked.map((option) => option.id), ["same-property-unit", "same-property-date", "other-property"]);
+});
+
+test("linked expenses retain individual dismiss and reopen actions", () => {
+  const linked = { ...baseDocument, transactionId: "existing" };
+  const actions = (doc: object) => getDocumentSecondaryActions(doc, { ...context, getDocumentWorkOrderSuggestion: () => ({ title: "Repair" }) }).map(action => action.key);
+  assert.ok(actions(linked).includes("not_work_order"));
+  const hidden = { ...linked, workOrderReviewDismissedAt: "2026-12-19" };
+  assert.ok(actions(hidden).includes("reopen_work_order"));
+  assert.ok(!actions(hidden).includes("not_work_order"));
 });

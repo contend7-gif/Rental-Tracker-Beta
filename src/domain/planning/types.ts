@@ -92,6 +92,7 @@ export type PlanningPropertySnapshot = {
 };
 
 export type PlanningMilestone = {
+  leaseEnd?: boolean;
   propertyId: string;
   propertyName: string;
   date: string;
@@ -325,6 +326,9 @@ export type PlanningTurnoverRow = {
   unit: string;
   monthlyRent: number;
   nextTurnoverDate: string;
+  milestoneKind?: string;
+  renewalWarning?: string;
+  usableRenewal?: string;
   monthsUntilTurnover: number;
   makeReadyCost: number;
   downtimeDays: number;

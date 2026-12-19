@@ -99,3 +99,23 @@ test("document actions read current slice state and preserve audit behavior", ()
     ["delete", "Document deleted.", "Replacement receipt"],
   ]);
 });
+
+test("work-order dismissal and reopening affect just one document and survive normalization", () => {
+  let documents: DocumentItem[] = [];
+  const actions = createDocumentActions({
+    getDocuments: () => documents,
+    setDocuments(update) { documents = typeof update === "function" ? update(documents) : update; },
+    appendActivityLog() {},
+  });
+  for (const id of ["a", "b"]) actions.addDocument({ id, name: id, type: "Receipt", propertyId: "p", transactionId: "expense", extractedText: "Original email footer" });
+  const before = documents;
+  actions.updateDocument("a", { workOrderReviewDismissedAt: "2026-12-19" });
+  const saved = normalizeDocument(JSON.parse(JSON.stringify(documents.find(d => d.id === "a"))));
+  assert.equal(saved.workOrderReviewDismissedAt, "2026-12-19");
+  assert.equal(saved.extractedText, "Original email footer");
+  assert.equal(saved.transactionId, "expense");
+  assert.equal(saved.workOrderId, undefined);
+  assert.deepEqual(documents.find(d => d.id === "b"), before.find(d => d.id === "b"));
+  actions.updateDocument("a", { workOrderReviewDismissedAt: undefined });
+  assert.equal(documents.find(d => d.id === "a")?.workOrderReviewDismissedAt, undefined);
+});

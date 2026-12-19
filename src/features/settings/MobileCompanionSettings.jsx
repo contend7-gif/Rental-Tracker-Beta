@@ -206,7 +206,7 @@ export function MobileCompanionSettings({ appSettings, desktopCompanionApi, setS
             <span className="text-xs text-slate-500">Credentials are encrypted by Windows and excluded from Rental Tracker backups.</span>
             <div className="flex gap-2">
               <Button size="sm" variant="ghost" type="button" onClick={() => setShowPairing(false)}>Cancel</Button>
-              <Button size="sm" type="submit" disabled={busy}>{busy ? "Saving." : "Save pairing"}</Button>
+              <Button size="sm" type="submit" disabled={busy}>{busy ? "Saving…" : "Save pairing"}</Button>
             </div>
           </div>
         </form>

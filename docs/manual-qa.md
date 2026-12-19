@@ -165,7 +165,7 @@ This app is local-first and intended to organize rental records. Keep your own b
 ### Final detail-panel polish
 
 - Open a lease and compare Overview, Payments, Documents, and History. Borders should be soft and consistent, with a restrained violet header and clear selected tabs.
-- At 1920 × 1200 and in a narrow window, long filenames should wrap and View file / Review document controls should remain visible without horizontal scrolling.
+- At 1920 Ã— 1200 and in a narrow window, long filenames should wrap and View file / Review document controls should remain visible without horizontal scrolling.
 - Empty lease and transaction file sections should explain how to attach documents and how linked payment receipts appear.
 - Turn on the system's reduced-motion preference; transitions and smooth scrolling should stop while focus and discard protections keep working.
 

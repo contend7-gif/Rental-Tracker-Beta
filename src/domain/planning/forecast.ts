@@ -31,9 +31,11 @@ export function buildPlanningForecastRerentAssumptions(args: {
         .filter((lease) => lease.propertyId === unit.propertyId && lease.unit === unit.name)
         .sort((left, right) => left.startDate.localeCompare(right.startDate));
       const activeLease = unitLeases.find((lease) => leaseIsActiveByDate(lease, args.today));
-      if (!activeLease || normalizeLeaseAgreementType(activeLease) !== "fixed_term" || !activeLease.endDate) return [];
+      if (!activeLease || normalizeLeaseAgreementType(activeLease) !== "fixed_term") return [];
+      const leaseEnd = activeLease.actualEndDate || activeLease.endDate;
+      if (!leaseEnd || leaseEnd < args.today) return [];
 
-      const successorLease = unitLeases.find((lease) => lease.startDate > activeLease.endDate);
+      const successorLease = unitLeases.find((lease) => lease.startDate > leaseEnd);
       if (successorLease) return [];
 
       const strategy = (args.rentStrategies || []).find((item) => item.propertyId === unit.propertyId && item.unit === unit.name);
@@ -49,7 +51,7 @@ export function buildPlanningForecastRerentAssumptions(args: {
       if (!monthlyRent) return [];
 
       const downtimeDays = Math.max(0, Number(turnover?.downtimeDays ?? 21));
-      const computedStart = addDays(activeLease.endDate, downtimeDays + 1);
+      const computedStart = addDays(leaseEnd, downtimeDays + 1);
       const renewalStart = strategy?.renewalStart && strategy.renewalStart >= computedStart
         ? strategy.renewalStart
         : computedStart;
@@ -63,7 +65,7 @@ export function buildPlanningForecastRerentAssumptions(args: {
         endDate,
         monthlyRent: Math.round(monthlyRent * 100) / 100,
         downtimeDays,
-        priorLeaseEnd: activeLease.endDate,
+        priorLeaseEnd: leaseEnd,
         sourceLabel: source,
       }];
     });
@@ -294,7 +296,7 @@ export function buildPlanningProjection(args: {
     } else if (downtimeAssumptions.length > 0) {
       const first = downtimeAssumptions[0];
       driverLabel = "Turnover downtime";
-      driverDetail = `${formatUnitLabel(first.unit)} is in planning-only downtime after the prior lease ended on ${first.priorLeaseEnd}. Assumed re-rent starts ${first.startDate}.`;
+      driverDetail = `${formatUnitLabel(first.unit)} is in planning-only downtime after the prior lease ended on ${first.priorLeaseEnd}. Assumed re-rent starts ${first.startDate}. Rent uses occupancy on the 15th without proration.`;
     } else if (startedLeaseKeys.length > 0) {
       const first = startedLeaseKeys[0].split("::");
       driverLabel = "Lease start";

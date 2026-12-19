@@ -30,7 +30,6 @@ export function buildDocumentLinkUpdate(
   if (suggestion.kind === "lease") {
     nextFields.leaseId = suggestion.id;
     nextFields.expenseReviewDismissedAt = undefined;
-    nextFields.workOrderReviewDismissedAt = undefined;
   } else if (suggestion.kind === "transaction") {
     nextFields.transactionId = suggestion.id;
     nextFields.expenseReviewDismissedAt = undefined;

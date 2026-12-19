@@ -7,6 +7,7 @@ import { buildTaxReadinessSummary, buildTaxTransactionReviewInbox } from "../fea
 import { buildTenantLedgerReviewInbox, summarizeTenantLedgerReadiness } from "../features/leases/tenantLedgerReview.js";
 
 export function useReviewReadinessModel({
+  escrowDisbursements,
   activeTx,
   appSettings,
   assets,
@@ -77,6 +78,7 @@ export function useReviewReadinessModel({
 
   const loanReviewArgs = useMemo(
     () => ({
+      escrowDisbursements,
       loans,
       loanPayments,
       transactions: activeTx,
@@ -87,7 +89,7 @@ export function useReviewReadinessModel({
       todayIso,
       getDeductibleInterest: effectiveLoanPaymentDeductibleInterest,
     }),
-    [activeTx, documents, effectiveLoanPaymentDeductibleInterest, loanPayments, loans, occupancyReviewInbox, propertyFilter, todayIso, yearFilter],
+    [activeTx, escrowDisbursements, documents, effectiveLoanPaymentDeductibleInterest, loanPayments, loans, occupancyReviewInbox, propertyFilter, todayIso, yearFilter],
   );
 
   const loanReviewInbox = useMemo(

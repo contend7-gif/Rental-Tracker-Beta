@@ -49,6 +49,7 @@ export function PlanningRentTab({
           ) : (
             rentStrategy.rows.map((row) => {
               const strategy = getRentStrategy(row.propertyId, row.unit);
+              const warning = turnoverPlanner.rows.find(item => item.propertyId === row.propertyId && item.unit === row.unit)?.renewalWarning;
               const ownerOccupied = /owner/i.test(String(row.currentStatus || ""));
               return (
                 <div key={`planning-rent-strategy-${row.propertyId}-${row.unit}`} className={`rounded-lg border p-3 ${ownerOccupied ? "border-blue-200 bg-blue-50/50" : "border-slate-200 bg-slate-50/80"}`}>
@@ -71,6 +72,7 @@ export function PlanningRentTab({
                     {renderField("Market rent", <Input className="mt-1" type="number" step="0.01" value={strategy.marketRent} onChange={(e) => onUpdateRentStrategy(row.propertyId, row.unit, { marketRent: e.target.value })} />)}
                     {renderField("Target rent", <Input className="mt-1" type="number" step="0.01" value={strategy.targetRent} onChange={(e) => onUpdateRentStrategy(row.propertyId, row.unit, { targetRent: e.target.value })} />)}
                     {renderField("Renewal start", <Input className="mt-1" type="date" value={strategy.renewalStart} onChange={(e) => onUpdateRentStrategy(row.propertyId, row.unit, { renewalStart: e.target.value })} />)}
+                    {warning && <div className="text-xs text-amber-800">{warning}</div>}
                     {renderField("Renewal term", <Input className="mt-1" type="number" step="1" value={strategy.renewalTermMonths} onChange={(e) => onUpdateRentStrategy(row.propertyId, row.unit, { renewalTermMonths: e.target.value })} />)}
                   </div>
                 </div>
@@ -98,7 +100,7 @@ export function PlanningRentTab({
             <div className="mt-1 text-base font-semibold text-slate-900">{turnoverPlanner.summary.averageDowntimeDays} days</div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
-            <div className="text-xs uppercase tracking-wide text-slate-500">Soonest turnover</div>
+            <div className="text-xs uppercase tracking-wide text-slate-500">Next lease or renewal milestone</div>
             <div className="mt-1 text-base font-semibold text-slate-900">{turnoverPlanner.summary.soonestTurnoverDate || "Not scheduled"}</div>
           </div>
         </div>
@@ -108,16 +110,17 @@ export function PlanningRentTab({
           ) : (
             turnoverPlanner.rows.map((row) => {
               const turnover = getTurnoverInput(row.propertyId, row.unit);
-              const isNext616 = String(row.unit).replace(/^unit\s+/i, "") === "616" && row.nextTurnoverDate === "2026-08-09";
+              const isNext = Boolean(row.nextTurnoverDate && row.nextTurnoverDate === turnoverPlanner.summary.soonestTurnoverDate);
               return (
-                <div key={`planning-turnover-${row.propertyId}-${row.unit}`} className={`rounded-lg border p-3 ${isNext616 ? "border-amber-200 bg-amber-50/70" : "border-slate-200 bg-slate-50/80"}`}>
+                <div key={`planning-turnover-${row.propertyId}-${row.unit}`} className={`rounded-lg border p-3 ${isNext ? "border-amber-200 bg-amber-50/70" : "border-slate-200 bg-slate-50/80"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="text-sm font-semibold text-slate-900">{row.propertyName} | {formatUnitLabel(row.unit)}</div>
-                        {isNext616 ? <Badge variant="secondary">Next tracked milestone</Badge> : null}
+                        {isNext ? <Badge variant="secondary">Next review</Badge> : null}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500">Rent {currency(row.monthlyRent)} | Next turnover {row.nextTurnoverDate || "n/a"} | Recovery {row.recoveryMonths.toFixed(1)} months</div>
+                      {row.renewalWarning && <div className="text-xs text-amber-800">{row.renewalWarning}</div>}
+                      <div className="mt-1 text-xs text-slate-500">Rent {currency(row.monthlyRent)} | {row.milestoneKind || "No milestone"} {row.nextTurnoverDate || "n/a"} | Recovery {row.recoveryMonths.toFixed(1)} months</div>
                     </div>
                     <Badge variant="outline">{currency(row.totalTurnoverCost)}</Badge>
                   </div>

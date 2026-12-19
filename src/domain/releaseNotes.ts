@@ -8,6 +8,18 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.17",
+    releaseDate: "2026-12-19",
+    title: "Duplex tax worksheets and renewal planning",
+    summary: "Review occupancy by unit, reconcile escrow payouts and check renewal assumptions before modeling a vacancy.",
+    changes: [
+      "See projected days by unit and review Schedule E line 2 separately for properties with multiple dwellings.",
+      "Reconcile rounded worksheet totals and identify provisional escrow estimates separately from PMI.",
+      "Dismiss a document suggestion as Not a work order and reopen it from the document later.",
+      "Review outdated renewal dates and see how the forecast uses occupancy on the 15th of each month.",
+    ],
+  },
+  {
     version: "1.11.16",
     releaseDate: "2026-12-02",
     title: "Sync current Planning estimates to the companion",

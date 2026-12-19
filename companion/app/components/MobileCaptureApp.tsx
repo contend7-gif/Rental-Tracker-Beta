@@ -1,6 +1,7 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { LocalPhoto } from "./LocalPhoto";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MobileMileageEntry } from "@/lib/mileage";
 import { buildJpegPagesPdf, type PreparedPdfPage } from "@/lib/photo-pdf";
 import type { PropertyCatalogItem } from "@/lib/property-catalog";
@@ -32,7 +33,12 @@ const MAX_CAPTURE_PAGES = 8;
 const MAX_MULTI_PHOTO_SOURCE_BYTES = 60 * 1024 * 1024;
 const MANUAL_CHOICE = "__manual__";
 
-export function MobileCaptureApp({ displayName, signOutPath, draftOwner, companionVersion }: Props) {
+export function MobileCaptureApp(props: Props) {
+  // A session change must reset local state before saving to the next owner's storage keys.
+  return <CaptureSession key={props.draftOwner} {...props} />;
+}
+
+function CaptureSession({ displayName, signOutPath, draftOwner, companionVersion }: Props) {
   const [editing, setEditing] = useState<PendingEdit | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -42,7 +48,6 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
   const [maintenanceLocation, setMaintenanceLocation] = useState("");
   const [maintenanceUrgency, setMaintenanceUrgency] = useState<MaintenanceReport["urgency"]>("Routine");
   const [reviewing, setReviewing] = useState(false);
-  const [reviewImages, setReviewImages] = useState<string[]>([]);
   const reviewDialogRef = useRef<HTMLDialogElement>(null);
   const [screen, setScreen] = useState<"overview" | "turnover" | "capture" | "inbox" | "settings">("overview");
   const [memoryReady, setMemoryReady] = useState(false);
@@ -89,9 +94,8 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
   const preparedBundleRef = useRef<{ signature: string; file: File } | null>(null);
   const uploadIdentityRef = useRef<{ hash: string; id: string } | null>(null);
 
-  const currentDraft: CaptureDraft = { maintenanceTitle, maintenanceLocation, maintenanceUrgency, selectedPropertyId, selectedUnitId, propertyLabel, unitLabel, note, tripDate, businessMiles, purpose, startLocation, endLocation };
-  const currentDraftRef = useRef(currentDraft);
-  currentDraftRef.current = currentDraft;
+  const currentDraft = useMemo<CaptureDraft>(() => ({ maintenanceTitle, maintenanceLocation, maintenanceUrgency, selectedPropertyId, selectedUnitId, propertyLabel, unitLabel, note, tripDate, businessMiles, purpose, startLocation, endLocation }),
+    [maintenanceTitle, maintenanceLocation, maintenanceUrgency, selectedPropertyId, selectedUnitId, propertyLabel, unitLabel, note, tripDate, businessMiles, purpose, startLocation, endLocation]);
   function restoreFields(draft: Partial<CaptureDraft>) {
     setSelectedPropertyId(draft.selectedPropertyId || ""); setSelectedUnitId(draft.selectedUnitId || "");
     setPropertyLabel(draft.propertyLabel || ""); setUnitLabel(draft.unitLabel || "");
@@ -99,10 +103,10 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
     setNote(draft.note || ""); setTripDate(draft.tripDate || localIsoDate()); setBusinessMiles(draft.businessMiles || "");
     setPurpose(draft.purpose || ""); setStartLocation(draft.startLocation || ""); setEndLocation(draft.endLocation || "");
   }
-  function persistMemory() {
+  const persistMemory = useCallback(() => {
     try { localStorage.setItem(memoryKey, JSON.stringify(memoryRef.current)); setDrafts({ ...memoryRef.current.drafts }); return true; }
     catch { setDraftMessage("Phone draft storage is unavailable. Keep this page open until you send your capture."); return false; }
-  }
+  }, [memoryKey]);
   useEffect(() => {
     try {
       memoryRef.current = parseCaptureMemory(localStorage.getItem(memoryKey));
@@ -119,14 +123,14 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
     else delete memoryRef.current.drafts[captureKind];
     memoryRef.current.scope = { selectedPropertyId, selectedUnitId, propertyLabel, unitLabel };
     persistMemory();
-  }, [memoryReady, memoryKey, captureKind, selectedPropertyId, selectedUnitId, propertyLabel, unitLabel, note, tripDate, businessMiles, purpose, startLocation, endLocation, maintenanceTitle, maintenanceLocation, maintenanceUrgency]);
+  }, [memoryReady, persistMemory, captureKind, currentDraft, selectedPropertyId, selectedUnitId, propertyLabel, unitLabel]);
   useEffect(() => {
     const protect = (event: BeforeUnloadEvent) => {
-      if (editing || files.length || saving || hasDraftContent(currentDraftRef.current)) { event.preventDefault(); event.returnValue = ""; }
+      if (editing || files.length || saving || hasDraftContent(currentDraft)) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [files.length, saving, editing]);
+  }, [files.length, saving, editing, currentDraft]);
   function changeCaptureKind(kind: CaptureKind) {
     if (saving) return false;
     if (kind === captureKind) return true;
@@ -197,9 +201,8 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
   }, []);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => void loadData(), 0);
+    const timeoutId = window.setTimeout(() => { setOnline(navigator.onLine); void loadData(); }, 0);
     const refresh = () => { setOnline(navigator.onLine); if (document.visibilityState === "visible" && navigator.onLine) void loadData(); };
-    setOnline(navigator.onLine);
     const interval = window.setInterval(refresh, 30_000);
     window.addEventListener("online", refresh); window.addEventListener("offline", refresh); window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -312,11 +315,8 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
   }
   useEffect(() => {
     if (!reviewing) return;
-    const previews = files.map((file) => file.type.startsWith("image/") ? URL.createObjectURL(file) : "");
-    setReviewImages(previews);
-    reviewDialogRef.current?.showModal();
-    return () => { previews.filter(Boolean).forEach((url) => URL.revokeObjectURL(url)); };
-  }, [reviewing, files]);
+    if (!reviewDialogRef.current?.open) reviewDialogRef.current?.showModal();
+  }, [reviewing]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (savingLock.current) return;
@@ -516,13 +516,6 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
       savingLock.current = false;
       setSaving(false);
     }
-  }
-
-  function resetScopeFields() {
-    setSelectedPropertyId("");
-    setSelectedUnitId("");
-    setPropertyLabel("");
-    setUnitLabel("");
   }
 
   async function removeSubmission(id: string) {
@@ -852,7 +845,7 @@ export function MobileCaptureApp({ displayName, signOutPath, draftOwner, compani
           {captureKind === "maintenance" && <><div><dt>Issue</dt><dd>{maintenanceTitle}</dd></div><div><dt>Location</dt><dd>{maintenanceLocation}</dd></div><div><dt>Urgency</dt><dd>{maintenanceUrgency}</dd></div></>}
           <div><dt>{captureKind === "maintenance" ? "Issue details" : "Note"}</dt><dd>{note || "No note added"}</dd></div>
         </dl>
-        {captureKind !== "mileage" && <section aria-label="Files in sending order"><h3>{files.length > 1 ? "Pages in sending order" : "Selected file"}</h3><ol className="review-files">{files.map((file, index) => <li key={`${file.name}-${index}`}>{reviewImages[index] && <img src={reviewImages[index]} alt={`Preview of page ${index + 1}`} />}<div><strong>{file.name}</strong><span>{formatBytes(file.size)}{files.length > 1 ? ` · Page ${index + 1}` : ""}</span></div></li>)}</ol>{files.length > 1 && <p className="draft-hint">These photos will be combined into one PDF in this order. Use Back to edit to reorder or remove pages.</p>}</section>}
+        {captureKind !== "mileage" && <section aria-label="Files in sending order"><h3>{files.length > 1 ? "Pages in sending order" : "Selected file"}</h3><ol className="review-files">{files.map((file, index) => <li key={`${file.name}-${index}`}>{reviewing && file.type.startsWith("image/") && <LocalPhoto file={file} alt={`Preview of page ${index + 1}`} />}<div><strong>{file.name}</strong><span>{formatBytes(file.size)}{files.length > 1 ? ` · Page ${index + 1}` : ""}</span></div></li>)}</ol>{files.length > 1 && <p className="draft-hint">These photos will be combined into one PDF in this order. Use Back to edit to reorder or remove pages.</p>}</section>}
         <p className="draft-hint">The desktop will review this capture before accounting or work-order decisions.</p>
         <div className="review-actions"><button className="secondary-button" type="button" onClick={() => reviewDialogRef.current?.close()}>Back to edit</button><button className="primary-button" type="button" disabled={saving} onClick={() => { reviewDialogRef.current?.close(); void sendCapture(); }}>{captureKind === "mileage" ? "Send mileage to desktop" : captureKind === "maintenance" ? "Send maintenance report" : "Send to Mobile Inbox"}</button></div>
       </dialog>

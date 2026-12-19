@@ -107,70 +107,6 @@ function formatTaxDate(value) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-function formColumnLabel(index) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  if (index < alphabet.length) return alphabet[index];
-  return `AA${index - alphabet.length + 1}`;
-}
-
-function buildScheduleEPropertyWorksheet({ lineDefs = [], propertyFilter = "all", propertyNameById = {}, taxByPropertySchedule, taxReportingSummary = {}, taxSnapshot = {} }) {
-  const detailRows = Object.values(taxReportingSummary.details || {}).flat();
-  const propertyColumnsFromSchedule = taxByPropertySchedule?.rows?.[0]?.propertyValues || [];
-  const propertyIds = propertyColumnsFromSchedule.length > 0
-    ? propertyColumnsFromSchedule.map((entry) => entry.propertyId)
-    : Array.from(new Set(detailRows.map((row) => row.propertyId).filter(Boolean)));
-  const selectedPropertyIds = propertyIds.length > 0
-    ? propertyIds
-    : propertyFilter && propertyFilter !== "all"
-      ? [propertyFilter]
-      : [];
-  const selectedProperties = taxSnapshot.selectedProperties || [];
-  const useDayRows = taxSnapshot.useDays?.rows || [];
-  const columns = selectedPropertyIds.map((propertyId, index) => {
-    const property = selectedProperties.find((item) => item.id === propertyId) || {};
-    const useRows = useDayRows.filter((row) => row.propertyId === propertyId || row.propertyName === (property.name || propertyNameById[propertyId]));
-    return {
-      key: propertyId,
-      label: formColumnLabel(index),
-      propertyId,
-      propertyName: property.name || propertyNameById[propertyId] || (propertyId === "all" ? "Unassigned / portfolio" : propertyId),
-      address: property.address || "",
-      fairRentalDays: useRows.reduce((sum, row) => sum + Number(row.fairRentalDays || 0), 0),
-      personalUseDays: useRows.reduce((sum, row) => sum + Number(row.personalUseDays || 0), 0),
-    };
-  });
-  const isSinglePropertyWorksheet = columns.length === 1;
-  const rowBelongsToColumn = (row, propertyId) =>
-    row.propertyId === propertyId ||
-    (propertyId === "all" && (!row.propertyId || row.propertyId === "all")) ||
-    (isSinglePropertyWorksheet && (!row.propertyId || row.propertyId === "all"));
-  const amountFor = (lineKey, propertyId) => (taxReportingSummary.details?.[lineKey] || [])
-    .filter((row) => rowBelongsToColumn(row, propertyId))
-    .reduce((sum, row) => sum + money(row.deductibleAmount), 0);
-  const lineRows = lineDefs.map((line) => ({
-    key: line.key,
-    line: line.line,
-    label: line.label,
-    type: line.type,
-    values: columns.map((column) => amountFor(line.key, column.propertyId)),
-    total: money(taxReportingSummary.totals?.[line.key]),
-  }));
-  const expenseLineRows = lineRows.filter((row) => row.type === "expense");
-  const totalExpenseValues = columns.map((_, index) => expenseLineRows.reduce((sum, row) => sum + money(row.values[index]), 0));
-  const netValues = columns.map((_, index) => (
-    lineRows.filter((row) => row.type === "income").reduce((sum, row) => sum + money(row.values[index]), 0) -
-    totalExpenseValues[index]
-  ));
-  return {
-    columns,
-    rows: [
-      ...lineRows,
-      { key: "totalExpenses", line: "20", label: "Total expenses. Add lines 5 through 19", type: "expense-total", values: totalExpenseValues, total: money(taxReportingSummary.totalExpenses) },
-      { key: "netIncomeLoss", line: "21", label: "Income or (loss). Subtract line 20 from lines 3 and 4", type: "net", values: netValues, total: money(taxReportingSummary.netRentalIncomeLoss) },
-    ],
-  };
-}
-
 function hasMoneyOverride(value) {
   if (value === "" || value == null) return false;
   return Number.isFinite(Number(value));
@@ -383,7 +319,6 @@ export function TaxWorkspace({
   setTaxReviewMode,
   setTaxReviewNotesCollapsed,
   startEditEscrowDisbursement,
-  taxByPropertySchedule,
   taxByUnitSchedule,
   taxEscrowWarnings,
   taxFiledAmountOverrideInput,
@@ -414,7 +349,8 @@ export function TaxWorkspace({
   const [copiedScheduleEPage, setCopiedScheduleEPage] = useState(null);
   const taxLineDefs = taxReportingSummary?.lineDefs || [];
   const scheduleLineDefs = showZeroScheduleLines ? taxLineDefs : taxLineDefs.filter((line) => money(taxReportingSummary?.totals?.[line.key] || 0) !== 0);
-  const scheduleEPropertyWorksheet = buildScheduleEPropertyWorksheet({ lineDefs: taxLineDefs, propertyFilter, propertyNameById, taxByPropertySchedule, taxReportingSummary, taxSnapshot });
+  const scheduleEPropertyWorksheet = taxReportingSummary?.worksheet || { columns: [], rows: [] };
+  const hasEstimates = scheduleEPropertyWorksheet.columns.some(column => column.provisional);
   const scheduleEWorksheetPageGroups = scheduleEWorksheetPages(scheduleEPropertyWorksheet, 3);
   const taxPacketOpenItems = taxPacketSummary?.openItems || [];
   const taxReadinessCounts = readinessCounts({ taxPacketSummary, taxReadinessSummary, taxReportingSummary });
@@ -581,7 +517,7 @@ export function TaxWorkspace({
                     <Download className="h-4 w-4" />
                     Export CSV
                   </Button>
-                  <Button size="sm" variant="secondary" className="gap-2" onClick={exportScheduleEFormFdf}>
+                  <Button size="sm" variant="secondary" className="gap-2" disabled={hasEstimates} title={hasEstimates ? "Reconcile provisional escrow estimates before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}>
                     <FileText className="h-4 w-4" />
                     Export IRS form data
                   </Button>
@@ -611,6 +547,7 @@ export function TaxWorkspace({
                         <div className="min-w-0">
                           <div className="text-xs font-semibold uppercase text-slate-500">Line {line.line || index + 1}</div>
                           <div className="mt-1 text-sm font-semibold text-slate-900">{line.label}</div>
+                          {rows.some(row => row.sourceType === "escrow_estimate") && <div className="text-amber-800">Includes provisional escrow estimate</div>}
                           <div className="mt-1 text-xs text-slate-500">{rows.length} source row{rows.length === 1 ? "" : "s"}</div>
                         </div>
                         <div className={`text-right text-sm font-semibold ${scheduleLineAmountTone(line, amount)}`}>{currency(amount)}</div>
@@ -644,7 +581,9 @@ export function TaxWorkspace({
                       return (
                         <tr key={`schedule-line-${line.key}`}>
                           <td className="px-3 py-2 font-medium text-slate-600">{line.line || index + 1}</td>
-                          <td className="px-3 py-2 font-medium text-slate-800">{line.label}</td>
+                          <td className="px-3 py-2 font-medium text-slate-800">{line.label}
+                            {rows.some(row => row.sourceType === "escrow_estimate") && <div className="text-amber-800">Includes provisional escrow estimate</div>}
+                          </td>
                           <td className={`px-3 py-2 text-right font-semibold ${scheduleLineAmountTone(line, amount)}`}>{currency(amount)}</td>
                           <td className="px-3 py-2">{rows.length}</td>
                           <td className="px-3 py-2">
@@ -690,7 +629,8 @@ export function TaxWorkspace({
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
                   <div>
                     <div className="text-base font-semibold text-slate-900">Schedule E form worksheet</div>
-                    <div className="mt-1 text-xs text-slate-500">Copy these property groups into Schedule E Part I. Each page uses columns A-C; properties after the third are shown as continuation pages.</div>
+                    <div className="mt-1 text-xs text-slate-500">Review line 2 by dwelling. Vacancy alone does not count as fair rent. Check main-home and repair-day exceptions. Each page uses columns A-C; properties after the third are shown as continuation pages.</div>
+                    {hasEstimates && <p className="text-xs text-amber-800">IRS form data export is disabled while provisional escrow estimates remain. Use the annotated worksheet for review.</p>}
                     {scheduleEPropertyWorksheet.columns.length > 3 ? (
                       <div className="mt-1 text-xs text-amber-700">PDF data export fills the first Schedule E page. Use the CSV/worksheet continuation pages for additional properties.</div>
                     ) : null}
@@ -727,7 +667,8 @@ export function TaxWorkspace({
                                 <span key={`page-map-${page.pageNumber}-${column.originalLabel}`} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
                                   <strong className="text-slate-900">{column.formLabel}:</strong> {column.propertyName}
                                   {column.originalLabel !== column.formLabel ? <span className="text-slate-400"> (app {column.originalLabel})</span> : null}
-                                  <span className="text-slate-400"> | {column.fairRentalDays || "-"} rental / {column.personalUseDays || "-"} personal days</span>
+                                  <span className="text-slate-400"> | {column.occupancy}</span>
+                                  <span className="block text-amber-800">{column.support}</span>
                                 </span>
                               ))}
                             </div>
@@ -1337,7 +1278,7 @@ export function TaxWorkspace({
               <div className={TAX_SECTION_CLASS}>
                 <div className="text-sm font-semibold text-slate-900">Handoff actions</div>
                 <div className="mt-3 grid gap-2">
-                  <Button size="sm" variant="secondary" className="justify-start gap-2" onClick={exportScheduleEFormFdf}><FileText className="h-4 w-4" />Export IRS form data</Button>
+                  <Button size="sm" variant="secondary" className="justify-start gap-2" disabled={hasEstimates} title={hasEstimates ? "Reconcile provisional escrow estimates before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}><FileText className="h-4 w-4" />Export IRS form data</Button>
                   <Button size="sm" variant="secondary" className="justify-start gap-2" onClick={exportScheduleEFilledPdf}><Printer className="h-4 w-4" />Print filled Schedule E</Button>
                   <Button size="sm" variant="secondary" className="justify-start gap-2" onClick={exportTaxDetailCsv}><Download className="h-4 w-4" />Export detail CSV</Button>
                   <Button size="sm" variant="secondary" className="justify-start" onClick={() => setActiveTaxTab("schedule")}>Review Schedule E</Button>
@@ -1394,8 +1335,8 @@ export function TaxWorkspace({
             <div className="mt-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 text-xs md:grid-cols-4">
               <div><span className="text-slate-500">Mortgage interest:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.mortgageInterest || 0)}</span></div>
               <div><span className="text-slate-500">PMI:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.pmi || 0)}</span></div>
-              <div><span className="text-slate-500">Reviewed escrow tax:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.reviewedEscrowTaxes || 0)}</span></div>
-              <div><span className="text-slate-500">Reviewed escrow insurance:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.reviewedEscrowInsurance || 0)}</span></div>
+              <div><span className="text-slate-500">Escrow tax in totals:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.reviewedEscrowTaxes || 0)}</span></div>
+              <div><span className="text-slate-500">Escrow insurance in totals:</span> <span className="font-semibold">{currency(taxPacketSummary?.loanSummary?.reviewedEscrowInsurance || 0)}</span></div>
             </div>
 
             {taxEscrowWarnings.length > 0 ? (

@@ -584,6 +584,8 @@ test("dialogs protect unsaved edits, contain focus, and keep invalid Quick Add e
     await openQuickAdd();
     const dialog = page.getByRole("dialog", { name: "Quick Add Transaction", exact: true });
     expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     for (let index = 0; index < 18; index++) {
       await page.keyboard.press("Tab");
       expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);

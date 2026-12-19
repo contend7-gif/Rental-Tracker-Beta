@@ -63,7 +63,7 @@ export function getDocumentWorkflowStatus(document, context = {}) {
 
   const workOrderRecord = getWorkOrderRecord(document, context);
   const workOrderSuggestion = workOrderRecord?.suggestion || context.getDocumentWorkOrderSuggestion?.(document);
-  if (workOrderSuggestion && !workOrderRecord?.dismissed) return "needs_work_order_review";
+  if (workOrderSuggestion && !document?.workOrderReviewDismissedAt && !workOrderRecord?.dismissed) return "needs_work_order_review";
 
   const safeLinkSuggestion = context.getSafeDocumentLinkSuggestion?.(document);
   if (safeLinkSuggestion || !hasSupportingOnlyTag(document)) return "needs_attachment";
@@ -112,6 +112,12 @@ export function getDocumentPrimaryAction(document, context = {}) {
 
 export function getDocumentSecondaryActions(document, context = {}) {
   const actions = [{ key: "review", label: "Review details" }];
+  const record = getWorkOrderRecord(document, context);
+  if (document?.workOrderReviewDismissedAt || record?.dismissed) {
+    actions.push({ key: "reopen_work_order", label: "Reopen work order suggestion" });
+  } else if (record?.suggestion || context.getDocumentWorkOrderSuggestion?.(document)) {
+    actions.push({ key: "not_work_order", label: "Not a work order" });
+  }
   actions.push({ key: "remove", label: "Remove" });
   return actions;
 }

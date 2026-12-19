@@ -75,7 +75,6 @@ export async function queueDocumentForOcrWorkflow({
         reviewedWarningKeys: undefined,
         reviewedWarningsAt: undefined,
         expenseReviewDismissedAt: undefined,
-        workOrderReviewDismissedAt: undefined,
       });
       if (!silent) {
         setNotice(

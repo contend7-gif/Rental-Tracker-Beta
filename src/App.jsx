@@ -1798,6 +1798,7 @@ function AppContent() {
     tenantLedgerReviewInbox,
   } = useReviewReadinessModel({
     activeTx,
+    escrowDisbursements,
     appSettings,
     assets,
     documents,
@@ -1831,6 +1832,7 @@ function AppContent() {
     taxReportingSummary,
   } = useTaxPacketReportingController({
     activeTx,
+    escrowDisbursements,
     adjustedAssetDepreciationForYear,
     assets,
     currency,

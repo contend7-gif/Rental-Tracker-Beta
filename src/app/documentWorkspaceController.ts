@@ -589,6 +589,7 @@ export function createDocumentWorkspaceController({
   };
 
   const dismissDocumentWorkOrderReview = (document: DocumentItem, options: SilentOptions = {}) => {
+    if (!requirePermission("review_documents", "Document review permission is required.")) return;
     const silent = Boolean(options?.silent);
     if (!document) return;
     if (getDocumentLinkedWorkOrder(document)) {
@@ -600,6 +601,7 @@ export function createDocumentWorkspaceController({
   };
 
   const reopenDocumentWorkOrderReview = (document: DocumentItem, options: SilentOptions = {}) => {
+    if (!requirePermission("review_documents", "Document review permission is required.")) return;
     const silent = Boolean(options?.silent);
     if (!document) return;
     actions.updateDocument(document.id, { workOrderReviewDismissedAt: undefined });
@@ -651,7 +653,8 @@ export function createDocumentWorkspaceController({
 
     const nextQueueRecord = getNextWorkOrderQueueRecord(doc.id);
     if (doc.workOrderReviewDismissedAt) {
-      actions.updateDocument(doc.id, { workOrderReviewDismissedAt: undefined });
+      setNotice("Reopen this suggestion before reviewing a draft.");
+      return;
     }
 
     setPendingDocumentWorkOrderSource({

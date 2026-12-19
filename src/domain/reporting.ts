@@ -47,6 +47,8 @@ export type ScheduleEPropertyWorksheet = {
     label: string;
     propertyName: string;
     address?: string;
+    occupancy?: string;
+    support?: string;
     fairRentalDays?: number;
     personalUseDays?: number;
   }>;
@@ -92,8 +94,10 @@ export function scheduleEWorksheetPageText(page: ReturnType<typeof scheduleEWork
   ];
   const propertyRows = [
     ["Property", "", ...page.columns.map((column) => column.propertyName || ""), ""],
-    ["Fair rental days", "", ...page.columns.map((column) => String(column.fairRentalDays || "")), ""],
-    ["Personal use days", "", ...page.columns.map((column) => String(column.personalUseDays || "")), ""],
+    ["Occupancy review", "", ...page.columns.map(column => column.occupancy || ""), ""],
+    ["Expense support", "", ...page.columns.map(column => column.support || ""), ""],
+    ["Fair rental days", "", ...page.columns.map((column) => String(column.fairRentalDays ?? "")), ""],
+    ["Personal use days", "", ...page.columns.map((column) => String(column.personalUseDays ?? "")), ""],
   ].map((row) => row.join("\t"));
   const amountRows = page.rows.map((row) => [
     row.line,
@@ -116,7 +120,7 @@ function fdfEscape(value: string | number) {
 function taxFormDollar(value: number) {
   const amount = Number(value || 0);
   if (!amount) return "";
-  return String(Math.round(amount));
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
 }
 
 export function scheduleEFormFdf(args: {
@@ -142,10 +146,10 @@ export function scheduleEFormFdf(args: {
     const column = worksheet.columns[columnIndex];
     if (!column) return;
     const propertyOffset = columnIndex;
-    fields.push([`topmostSubform[0].Page1[0].Table_Line1a[0].Row${column.label}[0].f1_${3 + propertyOffset}[0]`, column.propertyName || ""]);
-    fields.push([`topmostSubform[0].Page1[0].Table_Line1b[0].Row${column.label}[0].f1_${6 + propertyOffset}[0]`, column.address || ""]);
-    fields.push([`topmostSubform[0].Page1[0].Table_Line2[0].Row${column.label}[0].f1_${9 + (columnIndex * 2)}[0]`, column.fairRentalDays || ""]);
-    fields.push([`topmostSubform[0].Page1[0].Table_Line2[0].Row${column.label}[0].f1_${10 + (columnIndex * 2)}[0]`, column.personalUseDays || ""]);
+    // Line 1b requires a property type code. Leave it for review.
+    fields.push([`topmostSubform[0].Page1[0].Table_Line1a[0].Row${column.label}[0].f1_${3 + propertyOffset}[0]`, column.address || column.propertyName || ""]);
+    fields.push([`topmostSubform[0].Page1[0].Table_Line2[0].Row${column.label}[0].f1_${9 + (columnIndex * 2)}[0]`, column.fairRentalDays ?? ""]);
+    fields.push([`topmostSubform[0].Page1[0].Table_Line2[0].Row${column.label}[0].f1_${10 + (columnIndex * 2)}[0]`, column.personalUseDays ?? ""]);
     Object.keys(rowByLine).forEach((line) => {
       const fieldIndex = amountFieldForLine(line, columnIndex);
       if (!fieldIndex) return;
@@ -748,8 +752,10 @@ export function scheduleEFriendlyCsv(args: {
         ["App property", ...page.columns.map((column) => `Property ${column.originalLabel}`), ""],
         ["Property", ...page.columns.map((column) => column.propertyName || ""), ""],
         ["Address", ...page.columns.map((column) => column.address || ""), ""],
-        ["Fair rental days", ...page.columns.map((column) => String(column.fairRentalDays || "")), ""],
-        ["Personal use days", ...page.columns.map((column) => String(column.personalUseDays || "")), ""],
+        ["Occupancy review", ...page.columns.map(column => column.occupancy || ""), ""],
+        ["Expense support", ...page.columns.map(column => column.support || ""), ""],
+        ["Fair rental days", ...page.columns.map((column) => String(column.fairRentalDays ?? "")), ""],
+        ["Personal use days", ...page.columns.map((column) => String(column.personalUseDays ?? "")), ""],
         "",
         ["Line", "Schedule E label", ...page.columns.map((column) => `Property ${column.formLabel}`), "Page total"],
         ...page.rows.map((row) => [

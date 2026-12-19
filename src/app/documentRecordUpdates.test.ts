@@ -103,11 +103,11 @@ test("tag updates ignore casing-only changes and retain meaningful changes", () 
   });
 });
 
-test("new extracted text reopens dismissed review queues", () => {
+test("new extracted text preserves a not-a-work-order decision", () => {
   const update = buildDocumentExtractedTextUpdate(document, " New text ", (value) => String(value || "").trim());
   assert.equal(update?.extractedText, "New text");
   assert.equal(update?.expenseReviewDismissedAt, undefined);
-  assert.equal(update?.workOrderReviewDismissedAt, undefined);
+  assert.equal(update?.workOrderReviewDismissedAt, document.workOrderReviewDismissedAt);
 });
 
 test("clearing extracted text preserves existing dismissal state", () => {

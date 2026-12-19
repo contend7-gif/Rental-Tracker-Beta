@@ -572,6 +572,7 @@ export function DocumentsWorkspace({
     if (action.key === "apply_tags") return applySuggestedDocumentTags(document);
     if (action.key === "apply_safe") return applySafeSuggestionsToDocument(document);
     if (action.key === "not_expense") return dismissDocumentExpenseReview(document);
+    if (action.key === "reopen_work_order") return reopenDocumentWorkOrderReview(document);
     if (action.key === "not_work_order") return dismissDocumentWorkOrderReview(document);
     if (action.key === "supporting_only") return markSupportingOnly(document);
     if (action.key === "remove") return confirmAndDeleteDocument(document);
@@ -869,6 +870,7 @@ export function DocumentsWorkspace({
           openWorkOrderDraftFromDocument={openWorkOrderDraftFromDocument}
           queueDocumentForOcr={queueDocumentForOcr}
           reopenDocumentExpenseReview={reopenDocumentExpenseReview}
+          dismissDocumentWorkOrderReview={dismissDocumentWorkOrderReview}
           reopenDocumentWorkOrderReview={reopenDocumentWorkOrderReview}
           markDocumentWarningsReviewed={markDocumentWarningsReviewed}
           updateLinkedTransactionFromDocumentOcr={updateLinkedTransactionFromDocumentOcr}

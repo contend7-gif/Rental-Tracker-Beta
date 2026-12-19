@@ -82,6 +82,6 @@ export function buildDocumentExtractedTextUpdate(
     reviewedWarningKeys: undefined,
     reviewedWarningsAt: undefined,
     expenseReviewDismissedAt: nextExtractedText ? undefined : document.expenseReviewDismissedAt,
-    workOrderReviewDismissedAt: nextExtractedText ? undefined : document.workOrderReviewDismissedAt,
+    workOrderReviewDismissedAt: document.workOrderReviewDismissedAt,
   };
 }

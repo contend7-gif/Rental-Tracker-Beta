@@ -1,61 +1,48 @@
 import { useMemo } from "react";
-import { buildTaxLineDetailsCsvRows, buildTaxPacketSummary, buildTaxSummary } from "../features/tax/taxSummary.js";
+import { buildTaxLineDetailsCsvRows, buildTaxPacketSummary, buildTaxSummary, roundedMoney } from "../features/tax/taxSummary.js";
 import { scheduleEFormFdf, scheduleEFriendlyCsv, scheduleEWorksheetPages } from "../domain/reporting.ts";
 
-function buildScheduleEPropertyWorksheet({ properties = [], propertyFilter, propertyNameById = {}, taxReportingSummary = {}, taxSnapshot = {} }) {
-  const detailRows = Object.values(taxReportingSummary?.details || {}).flat();
+import { lineTwo } from "./taxUseDays.js";
+
+export function buildScheduleEPropertyWorksheet({ properties = [], propertyFilter = "all", propertyNameById = {}, taxReportingSummary, taxSnapshot = {} }) {
+  const { details, propertyAmounts, lineDefs, totals, totalExpenses, netRentalIncomeLoss } = taxReportingSummary;
+  const sources = Object.values(details).flat();
   const propertyIds = propertyFilter === "all"
-    ? Array.from(new Set(detailRows.map((row) => row.propertyId).filter(Boolean)))
-    : [propertyFilter].filter(Boolean);
-  const selectedProperties = taxSnapshot?.selectedProperties || [];
-  const useDayRows = taxSnapshot?.useDays?.rows || [];
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    ? [...new Set(sources.map(row => row.propertyId || "all"))]
+    : [propertyFilter];
   const columns = propertyIds.map((propertyId, index) => {
-    const property = selectedProperties.find((item) => item.id === propertyId) || properties.find((item) => item.id === propertyId) || {};
-    const propertyName = property.name || propertyNameById[propertyId] || propertyId;
-    const useRows = useDayRows.filter((row) => row.propertyId === propertyId || row.propertyName === propertyName);
+    const property = (taxSnapshot.selectedProperties || []).find(item => item.id === propertyId)
+      || properties.find(item => item.id === propertyId) || {};
+    const useRows = (taxSnapshot.useDays?.rows || []).filter(row => row.propertyId === propertyId);
+    const notes = sources
+      .filter(row => (row.propertyId || "all") === propertyId && (row.sourceType === "escrow_estimate" || row.supportSubtype === "pmi"))
+      .map(row => `${row.description}: $${roundedMoney(row.deductibleAmount).toFixed(2)}`);
     return {
-      label: alphabet[index] || `AA${index - alphabet.length + 1}`,
-      propertyName,
+      label: String.fromCharCode(65 + index), propertyId,
+      propertyName: property.name || propertyNameById[propertyId] || (propertyId === "all" ? "Unassigned / portfolio" : propertyId),
       address: property.address || "",
-      fairRentalDays: useRows.reduce((sum, row) => sum + Number(row.fairRentalDays || 0), 0),
-      personalUseDays: useRows.reduce((sum, row) => sum + Number(row.personalUseDays || 0), 0),
-      propertyId,
+      ...lineTwo(useRows),
+      support: notes.join(" | "),
+      provisional: sources.some(row => row.sourceType === "escrow_estimate" && row.propertyId === propertyId),
     };
   });
-  const isSinglePropertyWorksheet = columns.length === 1;
-  const rowBelongsToColumn = (row, propertyId) =>
-    row.propertyId === propertyId ||
-    (propertyId === "all" && (!row.propertyId || row.propertyId === "all")) ||
-    (isSinglePropertyWorksheet && (!row.propertyId || row.propertyId === "all"));
-  const amountFor = (lineKey, propertyId) => (taxReportingSummary?.details?.[lineKey] || [])
-    .filter((row) => rowBelongsToColumn(row, propertyId))
-    .reduce((sum, row) => sum + Number(row.deductibleAmount || 0), 0);
-  const lineRows = (taxReportingSummary?.lineDefs || []).map((line) => ({
-    line: line.line,
-    label: line.label,
-    type: line.type,
-    values: columns.map((column) => amountFor(line.key, column.propertyId)),
-    total: Number(taxReportingSummary?.totals?.[line.key] || 0),
+  const rows = lineDefs.map(line => ({
+    ...line, total: totals[line.key],
+    values: columns.map(({ propertyId }) => propertyAmounts[line.key][propertyId] || 0),
   }));
-  const expenseRows = lineRows.filter((row) => row.type === "expense");
-  const totalExpenseValues = columns.map((_, index) => expenseRows.reduce((sum, row) => sum + Number(row.values[index] || 0), 0));
-  const netValues = columns.map((_, index) => (
-    lineRows.filter((row) => row.type === "income").reduce((sum, row) => sum + Number(row.values[index] || 0), 0) -
-    totalExpenseValues[index]
-  ));
-  return {
-    columns,
-    rows: [
-      ...lineRows,
-      { line: "20", label: "Total expenses. Add lines 5 through 19", type: "expense-total", values: totalExpenseValues, total: Number(taxReportingSummary?.totalExpenses || 0) },
-      { line: "21", label: "Income or (loss). Subtract line 20 from lines 3 and 4", type: "net", values: netValues, total: Number(taxReportingSummary?.netRentalIncomeLoss || 0) },
-    ],
-  };
+  const sumType = (type, index) => roundedMoney(rows.filter(row => row.type === type).reduce((sum, row) => sum + row.values[index], 0));
+  const expenses = columns.map((_, i) => sumType("expense", i));
+  const net = columns.map((_, i) => roundedMoney(sumType("income", i) - expenses[i]));
+  rows.push(
+    { key: "totalExpenses", line: "20", label: "Total expenses. Add lines 5 through 19", type: "expense-total", values: expenses, total: totalExpenses },
+    { key: "netIncomeLoss", line: "21", label: "Income or (loss). Subtract line 20 from lines 3 and 4", type: "net", values: net, total: netRentalIncomeLoss },
+  );
+  return { columns, rows };
 }
 
 export function useTaxPacketReportingController({
   activeTx,
+  escrowDisbursements,
   adjustedAssetDepreciationForYear,
   assets,
   currency,
@@ -87,6 +74,7 @@ export function useTaxPacketReportingController({
 }) {
   const taxReportingArgs = useMemo(() => ({
     transactions: activeTx,
+    escrowDisbursements,
     loanPayments,
     loans,
     assets,
@@ -97,11 +85,12 @@ export function useTaxPacketReportingController({
     taxReadinessSummary,
     filedAmounts: taxFiledAmountOverrides[`${yearFilter}|${propertyFilter === "all" ? "all" : propertyFilter}`] || {},
     escrowEstimateSupport: taxSnapshot?.filedAmountOverrides || {},
+    escrowByProperty: taxSnapshot?.escrowByProperty,
     effectiveTransactionDeductibleAmount,
     effectiveLoanPaymentDeductibleInterest,
     effectiveLoanPaymentRentalUsePct,
     assetDepreciationForYear: (asset, year) => adjustedAssetDepreciationForYear({ asset, year, usePeriods, leases, units }),
-  }), [activeTx, loanPayments, loans, assets, documents, tenantLedgerEntries, yearFilter, propertyFilter, taxReadinessSummary, taxFiledAmountOverrides, taxSnapshot?.filedAmountOverrides, usePeriods, leases, units, adjustedAssetDepreciationForYear, effectiveLoanPaymentDeductibleInterest, effectiveLoanPaymentRentalUsePct, effectiveTransactionDeductibleAmount]);
+  }), [activeTx, escrowDisbursements, loanPayments, loans, assets, documents, tenantLedgerEntries, yearFilter, propertyFilter, taxReadinessSummary, taxFiledAmountOverrides, taxSnapshot?.filedAmountOverrides, taxSnapshot?.escrowByProperty, usePeriods, leases, units, adjustedAssetDepreciationForYear, effectiveLoanPaymentDeductibleInterest, effectiveLoanPaymentRentalUsePct, effectiveTransactionDeductibleAmount]);
 
   const taxReportingSummary = useMemo(
     () => buildTaxSummary(taxReportingArgs),
@@ -135,11 +124,11 @@ export function useTaxPacketReportingController({
     const csv = scheduleEFriendlyCsv({
       year: yearFilter,
       propertyLabel: formatPropertyLabel(propertyFilter),
-      unitLabel: formatUnitLabel(unitFilter),
+      unitLabel: formatUnitLabel("all"),
       rows,
       metrics: {
         grossRent: Number(taxReportingSummary?.totalIncome || 0),
-        opExp: Number(taxReportingSummary?.totalExpenses || 0),
+        opExp: roundedMoney(taxReportingSummary.totalExpenses - taxReportingSummary.totals.mortgageInterest - taxReportingSummary.totals.depreciation),
         deductibleLoanInterest: Number(taxReportingSummary?.totals?.mortgageInterest || 0),
         depreciation: Number(taxReportingSummary?.totals?.depreciation || 0),
         scheduleE: Number(taxReportingSummary?.netRentalIncomeLoss || 0),
@@ -160,11 +149,13 @@ export function useTaxPacketReportingController({
         ],
       },
     });
-    const scope = sanitizeFileNamePart([yearFilter, propertyFilter, unitFilter].join("-"));
+    const scope = sanitizeFileNamePart([yearFilter, propertyFilter, "all"].join("-"));
     downloadTextAsFile(csv, `schedule-e-${scope}.csv`, "text/csv;charset=utf-8");
   };
 
   const exportScheduleEFormFdf = () => {
+    // FDF has no place to carry the estimate warning shown on the worksheet.
+    if (scheduleEPropertyWorksheet.columns.some(column => column.provisional)) return;
     const fdf = scheduleEFormFdf({
       propertyWorksheet: {
         columns: scheduleEPropertyWorksheet.columns.slice(0, 3),
@@ -172,7 +163,7 @@ export function useTaxPacketReportingController({
       },
       pdfFileName: "f1040se.pdf",
     });
-    const scope = sanitizeFileNamePart([yearFilter, propertyFilter, unitFilter].join("-"));
+    const scope = sanitizeFileNamePart([yearFilter, propertyFilter, "all"].join("-"));
     downloadTextAsFile(fdf, `schedule-e-form-data-${scope}.fdf`, "application/vnd.fdf;charset=utf-8");
   };
 
@@ -181,9 +172,11 @@ export function useTaxPacketReportingController({
     const pageHtml = pages.map((page) => {
       const propertyHead = page.columns.map((column) => `<th>Property ${escapeHtml(column.formLabel)}<br /><span>${escapeHtml(column.propertyName || "")}</span></th>`).join("");
       const metaRows = [
+        ["Occupancy review", ...page.columns.map(column => column.occupancy), ""],
+        ["Expense support", ...page.columns.map(column => column.support), ""],
         ["Address", ...page.columns.map((column) => column.address || ""), ""],
-        ["Fair rental days", ...page.columns.map((column) => column.fairRentalDays || ""), ""],
-        ["Personal use days", ...page.columns.map((column) => column.personalUseDays || ""), ""],
+        ["Fair rental days", ...page.columns.map((column) => column.fairRentalDays ?? ""), ""],
+        ["Personal use days", ...page.columns.map((column) => column.personalUseDays ?? ""), ""],
       ].map((row) => `<tr>${row.map((cell, index) => `<td class="${index > 0 ? "num" : ""}">${escapeHtml(cell)}</td>`).join("")}</tr>`).join("");
       const amountRows = page.rows.map((row) => `<tr class="${row.line === "20" || row.line === "21" ? "total" : ""}"><td>${escapeHtml(row.line)}</td><td>${escapeHtml(row.label)}</td>${page.columns.map((_, index) => `<td class="num">${escapeHtml(currency(row.values[index] || 0))}</td>`).join("")}<td class="num">${escapeHtml(currency(row.total || 0))}</td></tr>`).join("");
       return `<section class="form-page">
@@ -218,6 +211,8 @@ export function useTaxPacketReportingController({
             th { background: #f8fafc; font-weight: 700; }
             th span { color: #64748b; font-weight: 400; }
             .num { text-align: right; white-space: nowrap; }
+            .property-table { table-layout: fixed; }
+            .property-table td.num { text-align: left; white-space: normal; overflow-wrap: anywhere; }
             .total td { background: #f8fafc; font-weight: 700; }
             @media print { body { margin: 10mm; } .form-page { page-break-after: always; } }
           </style>
@@ -225,14 +220,14 @@ export function useTaxPacketReportingController({
         <body>
           <div class="cover">
             <h1>Filled Schedule E Worksheet</h1>
-            <div class="muted">${escapeHtml(formatPropertyLabel(propertyFilter))} | ${escapeHtml(formatUnitLabel(unitFilter))} | Generated from Rental Tracker</div>
-            <p class="muted">Use this filled worksheet for Schedule E Part I. The IRS form page has A-C columns; additional properties are shown on continuation pages.</p>
+            <div class="muted">${escapeHtml(formatPropertyLabel(propertyFilter))} | ${escapeHtml(formatUnitLabel("all"))} | Generated from Rental Tracker</div>
+            <p class="muted">Planning worksheet. Verify line 2 by dwelling and reconcile provisional amounts before filing. The IRS form page has A-C columns; additional properties are shown on continuation pages.</p>
           </div>
           ${pageHtml || "<p>No Schedule E property rows are available for this scope.</p>"}
         </body>
       </html>`;
     if (!printHtmlDocument(html)) {
-      const scope = sanitizeFileNamePart([yearFilter, propertyFilter, unitFilter].join("-"));
+      const scope = sanitizeFileNamePart([yearFilter, propertyFilter, "all"].join("-"));
       downloadTextAsFile(html, `filled-schedule-e-${scope}.html`, "text/html;charset=utf-8");
     }
   };
@@ -275,6 +270,8 @@ export function useTaxPacketReportingController({
             <div class="tile"><div class="muted">Missing support</div><strong>${escapeHtml(taxPacketSummary?.documentChecklist?.missingSupportCount || 0)}</strong></div>
           </div>
           <h2>Schedule E-style totals</h2>
+          ${scheduleEPropertyWorksheet.columns.map(column => `<p>${escapeHtml(column.propertyName)}: ${escapeHtml(column.occupancy)} ${escapeHtml(column.support)}</p>`).join("")}
+          <p>Total expenses: ${escapeHtml(currency(taxReportingSummary.totalExpenses))}</p>
           <table><thead><tr><th>Line</th><th>Type</th><th class="num">Amount</th></tr></thead><tbody>${lineRows}</tbody></table>
           <h2>Computed vs filed</h2>
           <table><thead><tr><th>Line</th><th class="num">Computed</th><th class="num">Filed</th><th class="num">Difference</th><th>Status</th></tr></thead><tbody>${filedRows || "<tr><td colspan=\"5\">No filed overrides entered.</td></tr>"}</tbody></table>
@@ -299,6 +296,6 @@ export function useTaxPacketReportingController({
     exportScheduleEReport,
     printTaxPacket,
     taxPacketSummary,
-    taxReportingSummary,
+    taxReportingSummary: { ...taxReportingSummary, worksheet: scheduleEPropertyWorksheet },
   };
 }

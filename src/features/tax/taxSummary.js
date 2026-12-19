@@ -1,3 +1,4 @@
+import { escrowEvidence } from "../../domain/escrowEvidence.js";
 import { loanIdsMatch } from "../../domain/loans.ts";
 import { groupByLabel, supportStatusForTaxDetail } from "./taxPresentation.js";
 
@@ -283,12 +284,22 @@ export function buildTaxLineDetailsCsvRows(taxReportingSummary = {}) {
       detail.propertyId || "",
       detail.unit || "",
       money(detail.originalAmount).toFixed(2),
-      money(detail.deductibleAmount).toFixed(2),
+      roundedMoney(detail.deductibleAmount).toFixed(2),
       String(detail.documentCount || 0),
       detail.reviewStatus || "",
       detail.source?.id || "",
     ]),
   );
+  // Reconcile independently rounded detail display to each rounded line.
+  // This is export metadata only and never a ledger transaction.
+  for (const [key, amounts] of Object.entries(taxReportingSummary.propertyAmounts || {})) {
+    for (const [id, amount] of Object.entries(amounts)) {
+      const shown = taxReportingSummary.details[key].filter(row => (row.propertyId || "all") === id)
+        .reduce((sum, row) => sum + roundedMoney(row.deductibleAmount), 0);
+      const delta = roundedMoney(amount - shown);
+      if (delta) rows.push([labelsByKey[key], "", "rounding", "Display rounding only", id, "", "", delta.toFixed(2), "", "", ""]);
+    }
+  }
   return [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
 }
 
@@ -451,7 +462,14 @@ export function buildTaxLineDetails(args = {}) {
           supportSubtype: "pmi",
         }));
       }
-      if (money(review.escrowPropertyTaxPaid) > 0) {
+      const taxEvidence = escrowEvidence(loan, year, "Taxes", args);
+      const insuranceEvidence = escrowEvidence(loan, year, "Insurance", args);
+      for (const [rows, evidence] of [[details.taxes, taxEvidence], [details.insurance, insuranceEvidence]]) {
+        for (const row of rows) {
+          if (row.sourceType === "transaction" && evidence.transactionIds.includes(row.source.id)) row.supportSubtype = "escrow_payout";
+        }
+      }
+      if (money(review.escrowPropertyTaxPaid) > 0 && !taxEvidence.posted) {
         details.taxes.push(createDetail({
           lineKey: "taxes",
           sourceType: "loan_review",
@@ -464,7 +482,7 @@ export function buildTaxLineDetails(args = {}) {
           actionTarget: "loans",
         }));
       }
-      if (money(review.escrowInsurancePaid) > 0) {
+      if (money(review.escrowInsurancePaid) > 0 && !insuranceEvidence.posted) {
         details.insurance.push(createDetail({
           lineKey: "insurance",
           sourceType: "loan_review",
@@ -494,33 +512,31 @@ export function buildTaxLineDetails(args = {}) {
       ) || "all"
     : propertyFilter;
 
-  [
-    {
-      lineKey: "taxes",
-      support: escrowEstimateSupport.taxes,
-      description: "Escrow-derived property tax estimate",
-    },
-    {
-      lineKey: "insurance",
-      support: escrowEstimateSupport.insurance,
-      description: "Escrow-derived insurance estimate",
-    },
-  ].forEach(({ lineKey, support, description }) => {
-    const estimatedAmount = money(support?.estimatedAmount) * (support?.rentalUseApplied ? 1 : escrowEstimateRentalUsePct);
-    if (!support?.estimatedFromEscrow || estimatedAmount <= 0) return;
-    details[lineKey].push(createDetail({
-      lineKey,
-      sourceType: "escrow_estimate",
-      source: { id: `${lineKey}-escrow-estimate`, date: year ? `${year}-12-31` : "" },
-      description,
-      propertyId: escrowEstimatePropertyId,
-      originalAmount: estimatedAmount,
-      deductibleAmount: estimatedAmount,
-      documentCount: 0,
-      reviewStatus: "open",
-      actionTarget: "loans",
-    }));
-  });
+  const estimateGroups = args.escrowByProperty || [{ ...escrowEstimateSupport, propertyId: escrowEstimatePropertyId }];
+  for (const group of estimateGroups) {
+    const estimatePropertyId = group.propertyId;
+    if (propertyFilter !== "all" && estimatePropertyId !== propertyFilter) continue;
+    for (const lineKey of ["taxes", "insurance"]) {
+      const support = group[lineKey];
+      const description = lineKey === "taxes" ? "Provisional escrow-derived property tax estimate" : "Provisional escrow-derived insurance estimate";
+      const estimatedAmount = money(support?.estimatedAmount) * (support?.rentalUseApplied ? 1 : escrowEstimateRentalUsePct);
+      if (!support?.estimatedFromEscrow || estimatedAmount <= 0) continue;
+      if (details[lineKey].some(row => row.supportSubtype !== "pmi" &&
+        (row.propertyId === estimatePropertyId || estimatePropertyId === "all"))) continue;
+      details[lineKey].push(createDetail({
+        lineKey,
+        sourceType: "escrow_estimate",
+        source: { id: `${lineKey}-escrow-estimate-${estimatePropertyId}`, date: year ? `${year}-12-31` : "" },
+        description,
+        propertyId: estimatePropertyId,
+        originalAmount: estimatedAmount,
+        deductibleAmount: estimatedAmount,
+        documentCount: 0,
+        reviewStatus: "open",
+        actionTarget: "loans",
+      }));
+    }
+  }
 
   assets
     .filter((asset) => matchesScope(asset, propertyFilter))
@@ -545,12 +561,25 @@ export function buildTaxLineDetails(args = {}) {
   return details;
 }
 
+// Round once per property and line. Shared allocations can have fractional cents.
+export function roundedMoney(value) {
+  const amount = money(value);
+  return Math.sign(amount) * Math.round(Math.abs(amount) * 100 + Number.EPSILON * Math.abs(amount) * 100) / 100;
+}
+
 export function buildTaxSummary(args = {}) {
   const details = buildTaxLineDetails(args);
-  const totals = Object.fromEntries(TAX_LINE_DEFS.map((line) => [
-    line.key,
-    details[line.key].reduce((sum, row) => sum + money(row.deductibleAmount), 0),
-  ]));
+  const propertyAmounts = {};
+  const totals = {};
+  for (const { key } of TAX_LINE_DEFS) {
+    const amounts = new Map();
+    for (const row of details[key]) {
+      const id = row.propertyId || "all";
+      amounts.set(id, (amounts.get(id) || 0) + money(row.deductibleAmount));
+    }
+    propertyAmounts[key] = Object.fromEntries([...amounts].map(([id, amount]) => [id, roundedMoney(amount)]));
+    totals[key] = roundedMoney(Object.values(propertyAmounts[key]).reduce((sum, amount) => sum + amount, 0));
+  }
   totals.pmi = (details.insurance || [])
     .filter((row) => row.supportSubtype === "pmi")
     .reduce((sum, row) => sum + money(row.deductibleAmount), 0);
@@ -581,10 +610,11 @@ export function buildTaxSummary(args = {}) {
   return {
     readiness: getTaxCenterReadinessLabel(args.taxReadinessSummary),
     lineDefs: TAX_LINE_DEFS,
+    propertyAmounts,
     details,
     totals,
-    totalIncome,
-    totalExpenses,
+    totalIncome: roundedMoney(totalIncome),
+    totalExpenses: roundedMoney(totalExpenses),
     netRentalIncomeLoss: Math.round((totalIncome - totalExpenses) * 100) / 100,
     filedDifferences: compareFiledAmounts(computed, args.filedAmounts || {}),
     computedFiledRows: buildComputedFiledRows(computed, args.filedAmounts || {}, overrideNotes),
@@ -595,6 +625,9 @@ export function buildTaxSummary(args = {}) {
 
 export function buildTaxPacketSummary(args = {}) {
   const summary = buildTaxSummary(args);
+  const escrowAmount = rows => roundedMoney(rows
+    .filter(row => row.sourceType === "loan_review" || row.supportSubtype === "escrow_payout")
+    .reduce((sum, row) => sum + row.deductibleAmount, 0));
   const stripDetailSource = (detail) => {
     const { source, ...safeDetail } = detail;
     return { ...safeDetail, sourceId: source?.id || "" };
@@ -657,8 +690,8 @@ export function buildTaxPacketSummary(args = {}) {
     loanSummary: {
       mortgageInterest: summary.totals.mortgageInterest,
       pmi: summary.totals.pmi,
-      reviewedEscrowTaxes: summary.details.taxes.filter((detail) => detail.sourceType === "loan_review").reduce((sum, detail) => sum + detail.deductibleAmount, 0),
-      reviewedEscrowInsurance: summary.details.insurance.filter((detail) => detail.sourceType === "loan_review").reduce((sum, detail) => sum + detail.deductibleAmount, 0),
+      reviewedEscrowTaxes: escrowAmount(summary.details.taxes),
+      reviewedEscrowInsurance: escrowAmount(summary.details.insurance),
     },
     documentChecklist: {
       linkedDocumentCount: allDetails.reduce((sum, detail) => sum + Number(detail.documentCount || 0), 0),

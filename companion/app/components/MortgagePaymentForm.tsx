@@ -54,6 +54,6 @@ export function MortgagePaymentForm({ loan, onSaved, onClose }: {
     </div>
     <p><strong>Total paid {dollars(mortgagePaymentTotal(cents) / 100)}</strong></p>
     {error && <p className="alert error" role="alert">{error}</p>}
-    <div className="mortgage-actions"><button type="submit" className="primary-button" disabled={saving}>{saving ? 'Sending.' : 'Send to laptop'}</button><button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cancel</button></div>
+    <div className="mortgage-actions"><button type="submit" className="primary-button" disabled={saving}>{saving ? 'Sending…' : 'Send to laptop'}</button><button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cancel</button></div>
   </form>;
 }

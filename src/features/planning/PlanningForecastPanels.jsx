@@ -168,7 +168,7 @@ export function PlanningForecastSetupPanel({ forecastOptions, onForecastOptionsC
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="font-medium text-slate-900">Forecast setup</div>
-          <div className="mt-1 text-xs text-slate-500">Lease-only or re-rent forecast mode.</div>
+          <div className="mt-1 text-xs text-slate-500">Scheduled rent uses the full monthly rate for leases and modeled rentals active on the 15th. Later starts first count next month if active then. There is no partial-month proration. Effective rent subtracts modeled vacancy.</div>
         </div>
         <Badge variant={forecastOptions.assumeRerentAfterTurnover ? "secondary" : "outline"}>
           {forecastOptions.assumeRerentAfterTurnover ? "Assumed re-rent on" : "Signed leases only"}

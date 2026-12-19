@@ -137,7 +137,6 @@ export function createDocumentRecordActions({
       reviewedWarningKeys: undefined,
       reviewedWarningsAt: undefined,
       expenseReviewDismissedAt: undefined,
-      workOrderReviewDismissedAt: undefined,
     });
 
     const originalVendorName = String(currentFields.vendorName || "").trim();

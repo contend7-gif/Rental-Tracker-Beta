@@ -1,3 +1,4 @@
+import { escrowEvidence } from "../../domain/escrowEvidence.js";
 import { deriveLoanBalanceFromPayments, loanIdsMatch } from "../../domain/loans.ts";
 import { coveredLoanPaymentMonths, getExpectedLoanPaymentMonths, getMissingLoanPaymentMonths } from "../../domain/loanPaymentCoverage.ts";
 export { getExpectedLoanPaymentMonths, getMissingLoanPaymentMonths };
@@ -7,6 +8,7 @@ const ISSUE_LABELS = {
   missing_monthly_payments: "Missing payment months",
   interest_mismatch: "1098 interest mismatch",
   deductible_interest_mismatch: "Deductible interest mismatch",
+  escrow_link_review: "Verify escrow ledger link",
   escrow_not_reviewed: "Escrow review open",
   property_tax_escrow_missing: "Property tax escrow missing",
   insurance_escrow_missing: "Insurance escrow missing",
@@ -25,6 +27,7 @@ const ISSUE_HELP = {
   missing_monthly_payments: "An active loan is missing one or more expected payment months in the selected year.",
   interest_mismatch: "Recorded interest and 1098 interest differ materially. Review before Tax Center reporting.",
   deductible_interest_mismatch: "The deductible interest override differs from the computed amount.",
+  escrow_link_review: "A logged disbursement needs a matching expense. Review the existing ledger before posting.",
   escrow_not_reviewed: "Escrow was paid, but property tax, insurance, and other escrow uses have not been reviewed.",
   property_tax_escrow_missing: "Escrow was paid and no property tax escrow allocation is recorded.",
   insurance_escrow_missing: "Escrow was paid and no insurance escrow allocation is recorded.",
@@ -155,11 +158,16 @@ export function getLoanReviewIssues(loan, context = {}) {
     issues.push(issue("escrow_not_reviewed", "escrowPropertyTaxPaid"));
   }
 
-  if (summary.escrow > 0 && money(review.escrowPropertyTaxPaid) === 0 && money(review.form1098PropertyTaxPaid) === 0) {
+  const taxes = escrowEvidence(loan, selectedYear(context.yearFilter), "Taxes", context);
+  const insurance = escrowEvidence(loan, selectedYear(context.yearFilter), "Insurance", context);
+  if (taxes.unresolved || insurance.unresolved) {
+    issues.push(issue("escrow_link_review", taxes.unresolved ? "escrowPropertyTaxPaid" : "escrowInsurancePaid"));
+  }
+  if (summary.escrow > 0 && !taxes.recorded && money(review.escrowPropertyTaxPaid) === 0 && money(review.form1098PropertyTaxPaid) === 0) {
     issues.push(issue("property_tax_escrow_missing", "escrowPropertyTaxPaid"));
   }
 
-  if (summary.escrow > 0 && money(review.escrowInsurancePaid) === 0 && money(review.form1098InsurancePaid) === 0) {
+  if (summary.escrow > 0 && !insurance.recorded && money(review.escrowInsurancePaid) === 0 && money(review.form1098InsurancePaid) === 0) {
     issues.push(issue("insurance_escrow_missing", "escrowInsurancePaid"));
   }
 
@@ -213,14 +221,14 @@ export function getLoanReadiness(loan, context = {}) {
 function primaryActionForIssues(issues) {
   const keys = new Set(issues.map((item) => item.key));
   if (keys.has("missing_1098_review") || keys.has("interest_mismatch")) return "review_1098";
-  if (keys.has("escrow_not_reviewed") || keys.has("escrow_unallocated_difference")) return "review_escrow";
+  if (keys.has("escrow_link_review") || keys.has("escrow_not_reviewed") || keys.has("escrow_unallocated_difference")) return "review_escrow";
   if (keys.has("missing_monthly_payments")) return "fill_missing_payments";
   if (keys.has("occupancy_dependency_open")) return "review_occupancy";
   return "mark_reviewed";
 }
 
-export function buildLoanReviewInbox({ loans = [], loanPayments = [], transactions = [], documents = [], occupancyReviewInbox, yearFilter, propertyFilter = "all", todayIso, getDeductibleInterest } = {}) {
-  const context = { loanPayments, transactions, documents, occupancyReviewInbox, yearFilter, propertyFilter, todayIso, getDeductibleInterest };
+export function buildLoanReviewInbox({ escrowDisbursements = [], loans = [], loanPayments = [], transactions = [], documents = [], occupancyReviewInbox, yearFilter, propertyFilter = "all", todayIso, getDeductibleInterest } = {}) {
+  const context = { escrowDisbursements, loanPayments, transactions, documents, occupancyReviewInbox, yearFilter, propertyFilter, todayIso, getDeductibleInterest };
   const records = loans
     .filter((loan) => loanMatchesPropertyFilter(loan, propertyFilter))
     .map((loan) => {
@@ -246,7 +254,7 @@ export function buildLoanReviewInbox({ loans = [], loanPayments = [], transactio
     counts: {
       total: records.length,
       missing1098Review: countIssue("missing_1098_review"),
-      escrowReviewOpen: countIssue("escrow_not_reviewed") + countIssue("escrow_unallocated_difference"),
+      escrowReviewOpen: countIssue("escrow_link_review") + countIssue("escrow_not_reviewed") + countIssue("escrow_unallocated_difference"),
       missingPaymentMonths: countIssue("missing_monthly_payments"),
       occupancyDependencyWarnings: countIssue("occupancy_dependency_open"),
     },
@@ -256,6 +264,8 @@ export function buildLoanReviewInbox({ loans = [], loanPayments = [], transactio
 export function summarizeLoanReadiness(args = {}) {
   const context = {
     loanPayments: args.loanPayments || [],
+    transactions: args.transactions || [],
+    escrowDisbursements: args.escrowDisbursements || [],
     documents: args.documents || [],
     occupancyReviewInbox: args.occupancyReviewInbox,
     yearFilter: args.yearFilter,

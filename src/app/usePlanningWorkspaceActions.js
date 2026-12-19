@@ -79,7 +79,7 @@ export function usePlanningWorkspaceActions({
     const rentCandidate = (planningDecisionComparison.upsideUnits || [])[0] || null;
     const turnoverCandidate = (planningTurnoverPlanner.rows || []).find((row) => row.nextTurnoverDate) || null;
     const ownerCandidate = planningUnitEconomicsRows.find((row) => /owner/i.test(String(row.currentStatus || "")) || /owner/i.test(String(row.plannedStatus || ""))) || null;
-    const renewalCandidate = planningRentStrategy.rows.find((row) => row.renewalStart || row.targetRent || row.marketRent) || null;
+    const renewalCandidate = planningRentStrategy.rows.find((row) => row.renewalStart >= todayIso || row.targetRent || row.marketRent) || null;
     if (templateKey === "owner_move_out") return ownerCandidate || rentCandidate || turnoverCandidate || renewalCandidate || null;
     if (templateKey === "renew_target") return renewalCandidate || turnoverCandidate || rentCandidate || null;
     if (templateKey === "start_vacancy") return turnoverCandidate || renewalCandidate || rentCandidate || null;
@@ -100,8 +100,11 @@ export function usePlanningWorkspaceActions({
       || unitStrategy?.currentRent
       || 0,
     );
-    const turnoverDowntimeDays = Math.max(1, Number(turnoverRow?.downtimeDays || getPlanningTurnoverInput(propertyId, unit).downtimeDays || 21));
-    const turnoverDate = turnoverRow?.nextTurnoverDate || unitStrategy?.renewalStart || "";
+    const turnoverDowntimeDays = Math.max(0, Number(turnoverRow?.downtimeDays ?? getPlanningTurnoverInput(propertyId, unit).downtimeDays ?? 21));
+    const renewalDate = turnoverRow?.usableRenewal || "";
+    const turnoverDate = turnoverRow?.milestoneKind === "Lease end"
+      ? addDaysToIso(turnoverRow.nextTurnoverDate, 1) : "";
+    const earliestRent = turnoverDate ? addDaysToIso(turnoverDate, turnoverDowntimeDays) : todayIso;
     if (templateKey === "reserve_increase") {
       const nextReserve = Math.max(
         Number(planningCapitalMonthlyTarget || 0),
@@ -138,7 +141,7 @@ export function usePlanningWorkspaceActions({
         patch: {
           propertyId,
           unit,
-          date: unitStrategy?.renewalStart || turnoverDate || todayIso,
+          date: renewalDate || turnoverDate || todayIso,
           eventType: "unit_override",
           mode: "rented",
           monthlyRent: defaultRent ? String(defaultRent) : "",
@@ -165,7 +168,7 @@ export function usePlanningWorkspaceActions({
       patch: {
         propertyId,
         unit,
-        date: turnoverDate ? addDaysToIso(turnoverDate, turnoverDowntimeDays) || turnoverDate : todayIso,
+        date: renewalDate > earliestRent ? renewalDate : earliestRent,
         eventType: "unit_override",
         mode: "rented",
         monthlyRent: defaultRent ? String(defaultRent) : "",
@@ -199,22 +202,15 @@ export function usePlanningWorkspaceActions({
       return;
     }
     if (move.id === "turnover-plan") {
-      const turnoverCandidate = (planningTurnoverPlanner.rows || []).find((row) => row.nextTurnoverDate) || null;
-      if (turnoverCandidate) {
-        applyPlanningScenarioEventPatch({
-          propertyId: turnoverCandidate.propertyId,
-          unit: turnoverCandidate.unit,
-          date: turnoverCandidate.nextTurnoverDate,
-          eventType: "unit_override",
-          mode: "vacant",
-          monthlyRent: "",
-          notes: `Template: turnover begins for ${formatUnitLabel(turnoverCandidate.unit)}.`,
-        }, `Turnover event applied for ${formatUnitLabel(turnoverCandidate.unit)}. Use Rent planning to tune downtime and concessions.`);
-        return;
-      }
+      setPlanningSubtab("rent");
+      return;
     }
     if (move.id === "next-milestone") {
       const nextMilestone = planningMilestones[0] || null;
+      if (nextMilestone?.leaseEnd || nextMilestone?.title?.startsWith("Lease ends")) {
+        setPlanningSubtab("rent");
+        return;
+      }
       if (nextMilestone) {
         const milestoneUnitMatch = String(nextMilestone.title || "").match(/Unit\s+(.+)$/i);
         const sharedMilestoneMatch = String(nextMilestone.title || "").match(/\bShared$/i);
@@ -223,7 +219,7 @@ export function usePlanningWorkspaceActions({
           unit: milestoneUnitMatch?.[1] || (sharedMilestoneMatch ? "Shared" : "Shared"),
           date: nextMilestone.date,
           eventType: "unit_override",
-          mode: String(nextMilestone.title || "").includes("Lease ends") ? "vacant" : "rented",
+          mode: "rented",
           monthlyRent: "",
           notes: `Template from milestone: ${nextMilestone.title}.`,
         }, "Next milestone converted into a dated scenario event.");

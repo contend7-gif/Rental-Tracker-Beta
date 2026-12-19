@@ -4,6 +4,16 @@ import { Button } from "./button";
 const DialogContext = createContext(null);
 const openDialogs = new Set();
 let previousOverflow = "";
+// Native modal dialogs can send Tab to browser chrome at either boundary.
+// Leave navigation inside the form (including date input segments) to the browser.
+function focusDialogEdge(event, edge) {
+  const dialog = event.currentTarget.closest("dialog");
+  const controls = Array.from(dialog.querySelectorAll("button, input, select, textarea, a[href], summary, [tabindex], [contenteditable=true]"))
+    .filter(element => element.tabIndex >= 0 && !element.matches(":disabled, [data-focus-boundary]") && !element.closest("[inert]")
+      && element.closest("dialog") === dialog && element.getClientRects().length && getComputedStyle(element).visibility === "visible");
+  (controls.at(edge) || dialog.querySelector("[data-dialog-title]") || dialog).focus();
+}
+
 const fingerprint = (draft) => JSON.stringify(draft, (key, value) => key === "dataUrl" ? undefined : value);
 
 export function Dialog({ open, onOpenChange, children, draft, dirty = false, closeDisabled = false, onDiscardChanges, variant = "modal" }) {
@@ -28,7 +38,7 @@ export function Dialog({ open, onOpenChange, children, draft, dirty = false, clo
     openDialogs.add(dialog);
     dialog.showModal();
     dialog.querySelector("[data-dialog-title]")?.focus({ preventScroll: true });
-    // Native dialogs contain focus and restore it on close, including nested dialogs.
+    // Native dialogs restore focus on close, including nested dialogs.
     return () => {
       dialog.close();
       openDialogs.delete(dialog);
@@ -56,6 +66,7 @@ export function Dialog({ open, onOpenChange, children, draft, dirty = false, clo
       <dialog ref={ref} className={`rt-dialog-host ${variant === "panel" && !discardOpen ? "rt-dialog-panel" : ""}`} aria-modal="true" aria-labelledby={discardOpen ? `${titleId}-discard` : titleId}
         onCancel={(event) => { event.preventDefault(); event.stopPropagation(); discardOpen ? keepEditing() : requestClose(); }}
         onClick={(event) => { if (event.target === event.currentTarget && !discardOpen) requestClose(); }}>
+        <span tabIndex={0} data-focus-boundary className="sr-only" onFocus={event => focusDialogEdge(event, -1)} />
         <div className="relative max-h-full w-full overflow-y-auto" hidden={discardOpen} onClick={(event) => { if (event.target === event.currentTarget && !discardOpen) requestClose(); }}>{children}</div>
         {discardOpen && <div role="alertdialog" aria-labelledby={`${titleId}-discard`} aria-describedby={`${titleId}-discard-description`} className="mx-auto w-full max-w-md rounded-xl border bg-white p-6 shadow-xl">
           <h2 id={`${titleId}-discard`} className="text-lg font-semibold">Discard unsaved changes?</h2>
@@ -74,6 +85,7 @@ export function Dialog({ open, onOpenChange, children, draft, dirty = false, clo
             }}>Discard changes</Button>
           </div>
         </div>}
+        <span tabIndex={0} data-focus-boundary className="sr-only" onFocus={event => focusDialogEdge(event, 0)} />
       </dialog>
     </DialogContext.Provider>
   );

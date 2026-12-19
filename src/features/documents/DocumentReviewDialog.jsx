@@ -162,6 +162,7 @@ export function DocumentReviewDialog({
   openWorkOrderDraftFromDocument,
   queueDocumentForOcr,
   reopenDocumentExpenseReview,
+  dismissDocumentWorkOrderReview,
   reopenDocumentWorkOrderReview,
   removeDocumentRecordLink,
   runDocumentAiAnalysis,
@@ -202,7 +203,7 @@ export function DocumentReviewDialog({
   const utilitySections = getDocumentUtilitySections(document);
   const linkedWorkOrder = getDocumentLinkedWorkOrder(document);
   const expenseSuggestion = !document.transactionId ? getDocumentExpenseSuggestion(document) : null;
-  const workOrderSuggestion = !linkedWorkOrder ? getDocumentWorkOrderSuggestion(document) : null;
+  const workOrderSuggestion = !linkedWorkOrder && !document.workOrderReviewDismissedAt ? getDocumentWorkOrderSuggestion(document) : null;
   const hasIndexedText = Boolean(normalizeExtractedDocumentText(document.extractedText || ""));
   const canRunAutomaticOcr = Boolean(automaticDocumentOcrAvailable && document.dataUrl && documentSupportsAutomaticOcr(document.name, document.mimeType));
   const canRunDocumentAi = Boolean(aiDocumentCopilotReady && (hasIndexedText || canRunAutomaticOcr));
@@ -530,6 +531,9 @@ export function DocumentReviewDialog({
             </ReviewSection>
           ) : null}
 
+          {document.workOrderReviewDismissedAt && !linkedWorkOrder ? (
+            <Button size="sm" variant="secondary" onClick={() => reopenDocumentWorkOrderReview(document)}>Reopen work order suggestion</Button>
+          ) : null}
           {workOrderSuggestion ? (
             <ReviewSection title="Suggested work-order draft" defaultOpen className="border-sky-200 bg-sky-50/70 text-sm text-slate-700">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -541,9 +545,7 @@ export function DocumentReviewDialog({
               <div className="mt-1 text-xs text-slate-600">{workOrderSuggestionReasonSummary(workOrderSuggestion)}</div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <DialogAction size="sm" onProceed={() => openWorkOrderDraftFromDocument(document, workOrderSuggestion)}>Review work order draft</DialogAction>
-                {document.workOrderReviewDismissedAt ? (
-                  <Button size="sm" variant="secondary" onClick={() => reopenDocumentWorkOrderReview(document)}>Reopen review</Button>
-                ) : null}
+                <Button size="sm" variant="secondary" onClick={() => dismissDocumentWorkOrderReview(document)}>Not a work order</Button>
               </div>
             </ReviewSection>
           ) : null}

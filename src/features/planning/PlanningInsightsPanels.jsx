@@ -38,7 +38,7 @@ export function UnitEconomicsPanel({ currency, rows }) {
               </div>
               <div className="mt-2 text-xs text-slate-500">
                 {row.nextTurnoverDate
-                  ? `Next turnover ${row.nextTurnoverDate} | Recovery ${row.recoveryMonths.toFixed(1)} mo`
+                  ? `Lease or renewal milestone ${row.nextTurnoverDate} | Recovery ${row.recoveryMonths.toFixed(1)} mo`
                   : "No turnover date modeled right now."}
               </div>
             </div>

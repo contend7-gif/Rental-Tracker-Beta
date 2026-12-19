@@ -1672,6 +1672,12 @@ ${mobileReport.details}`,
   if (supportOnlyDocument) return null;
   if (!looksMaintenanceLike || workOrder) return null;
 
+  // Retail receipts mention products like lights and sinks. A price, property
+  // and product name alone are not evidence of a service request.
+  const retailOrder = /\b(?:order (?:confirmation|confirmed|number|summary|details|status|total)|your order (?:is|has|was)|thank you for your (?:order|purchase)|track (?:your )?order|ready for pickup|store pickup)\b|order\s*#\s*\w/i.test(combinedText);
+  const serviceEvidence = /\b(?:work order|service call|service request|scope of work|labor (?:cost|charge|hours)|(?:repair|installation|maintenance|service) (?:estimate|proposal|appointment|scheduled|completed)|technician (?:will|arrived))\b/i.test(combinedText);
+  if (retailOrder && !serviceEvidence) return null;
+
   const {
     vendorName,
     vendorSource,

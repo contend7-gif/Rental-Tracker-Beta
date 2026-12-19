@@ -441,7 +441,8 @@ test("scheduleEFormFdf maps Schedule E worksheet values to IRS fillable fields",
 
   assert.ok(fdf.includes("/F (f1040se.pdf)"));
   assert.ok(fdf.includes("Table_Line1a[0].RowA[0].f1_3[0]"));
-  assert.ok(fdf.includes("/V (Sample Duplex)"));
+  assert.ok(fdf.includes("/V (1 Main St)"));
+  assert.ok(!fdf.includes("Table_Line1b"));
   assert.ok(fdf.includes("Table_Income[0].Line3[0].f1_16[0]"));
   assert.ok(fdf.includes("/V (1200)"));
   assert.ok(fdf.includes("Table_Expenses[0].Line5[0].f1_22[0]"));

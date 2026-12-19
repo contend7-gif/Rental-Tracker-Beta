@@ -50,7 +50,7 @@ function cleanupGroups(loanReviewInbox) {
   );
   return [
     { label: "1098 & interest", count: countIssues("missing_1098_review", "interest_mismatch", "deductible_interest_mismatch") },
-    { label: "Escrow", count: countIssues("escrow_not_reviewed", "escrow_unallocated_difference", "property_tax_escrow_missing", "insurance_escrow_missing") },
+    { label: "Escrow", count: countIssues("escrow_link_review", "escrow_not_reviewed", "escrow_unallocated_difference", "property_tax_escrow_missing", "insurance_escrow_missing") },
     { label: "PMI", count: countIssues("pmi_review_needed") },
     { label: "Missing months", count: countIssues("missing_monthly_payments") },
     { label: "Balance review", count: countIssues("loan_balance_mismatch") },

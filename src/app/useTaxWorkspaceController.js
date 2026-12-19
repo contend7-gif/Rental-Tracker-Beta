@@ -1,3 +1,4 @@
+import { roundedMoney } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo, useState } from "react";
 import { allocateAmountToYearByServicePeriod, getRentalUsePctForDate } from "../domain/accounting.ts";
 import { findLoanById, loanIdsMatch } from "../domain/loans.ts";
@@ -9,7 +10,7 @@ import {
   scheduleELines,
   scheduleLineSourceNote,
 } from "./accountingShared.js";
-import { leaseIsActiveByDate } from "./leaseShared.js";
+import { buildTaxUseDaysSummary as countUseDays, occupancyNote } from "./taxUseDays.js";
 
 import { toLocalIsoDate } from "../lib/localDate.ts";
 
@@ -409,6 +410,10 @@ export function useTaxWorkspaceController({
 
   const linkEscrowDisbursementToTransaction = (entryId, transactionId) => {
     if (!requirePermission("create_edit_records", "This access profile cannot link escrow disbursements.")) return;
+    if (escrowDisbursements.some(other => other.id !== entryId && other.linkedTransactionId === transactionId)) {
+      setNotice("This expense already supports another disbursement. Review the existing link.");
+      return;
+    }
     setEscrowDisbursements((prev) => prev.map((entry) => (
       entry.id === entryId ? { ...entry, linkedTransactionId: transactionId } : entry
     )));
@@ -426,7 +431,7 @@ export function useTaxWorkspaceController({
       setNotice("This disbursement is already linked to a ledger entry.");
       return;
     }
-    if (entry.suggestedTransaction && !entry.linkedTransactionId) {
+    if (entry.suggestedTransaction) {
       linkEscrowDisbursementToTransaction(entry.id, entry.suggestedTransaction.id);
       return;
     }
@@ -490,93 +495,8 @@ export function useTaxWorkspaceController({
     setNotice(`${entry.category} transaction created from escrow.`);
   };
 
-  const buildTaxUseDaysSummary = (snapshotPropertyFilter, snapshotUnitFilter) => {
-    const yearStart = `${yearFilter}-01-01`;
-    const yearEnd = `${yearFilter}-12-31`;
-
-    const scopedUnits = units.filter((unit) => {
-      if (unit.name === "Shared") return false;
-      if (snapshotPropertyFilter !== "all" && unit.propertyId !== snapshotPropertyFilter) return false;
-      if (snapshotUnitFilter !== "all" && unit.name !== snapshotUnitFilter) return false;
-      return true;
-    });
-
-    const dayList = [];
-    const dayCursor = new Date(`${yearStart}T00:00:00Z`);
-    const dayEnd = new Date(`${yearEnd}T00:00:00Z`);
-    while (dayCursor <= dayEnd) {
-      dayList.push(dayCursor.toISOString().slice(0, 10));
-      dayCursor.setUTCDate(dayCursor.getUTCDate() + 1);
-    }
-
-    const rows = scopedUnits.map((unit) => {
-      const property = properties.find((entry) => entry.id === unit.propertyId) || null;
-      const ownedStart = property?.purchasedOn && property.purchasedOn > yearStart ? property.purchasedOn : yearStart;
-      const scopedDayList = ownedStart > yearEnd ? [] : dayList.filter((day) => day >= ownedStart);
-      let rentalDays = 0;
-      let personalDays = 0;
-      let vacantDays = 0;
-      let untrackedDays = 0;
-
-      scopedDayList.forEach((day) => {
-        const leaseActive = leases.some((lease) => lease.propertyId === unit.propertyId && lease.unit === unit.name && leaseIsActiveByDate(lease, day));
-        if (leaseActive) {
-          rentalDays += 1;
-          return;
-        }
-
-        const usePeriod = usePeriods
-          .filter((period) => period.propertyId === unit.propertyId && period.unit === unit.name && period.startDate <= day && (!period.endDate || period.endDate >= day))
-          .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-
-        const useType = String(usePeriod?.useType || "").toLowerCase();
-        if (useType.includes("owner")) {
-          personalDays += 1;
-          return;
-        }
-        if (useType.includes("vacant")) {
-          vacantDays += 1;
-          return;
-        }
-        if (useType.includes("rental")) {
-          rentalDays += 1;
-          return;
-        }
-        untrackedDays += 1;
-      });
-
-      const overrideKey = buildTaxScopeKey(unit.propertyId, unit.name);
-      const override = taxDayOverrides[overrideKey] || {};
-      const fairRentalDays = override.fairRentalDays === "" || override.fairRentalDays == null ? rentalDays : Number(override.fairRentalDays || 0);
-      const personalUseDays = override.personalUseDays === "" || override.personalUseDays == null ? personalDays : Number(override.personalUseDays || 0);
-
-      return {
-        propertyId: unit.propertyId,
-        propertyName: propertyNameById[unit.propertyId] || unit.propertyId,
-        unit: unit.name,
-        fairRentalDays,
-        personalUseDays,
-        vacantDays,
-        untrackedDays,
-        totalDays: scopedDayList.length,
-        isOverridden: override.fairRentalDays != null || override.personalUseDays != null,
-      };
-    });
-
-    const totals = rows.reduce(
-      (acc, row) => {
-        acc.fairRentalDays += row.fairRentalDays;
-        acc.personalUseDays += row.personalUseDays;
-        acc.vacantDays += row.vacantDays;
-        acc.untrackedDays += row.untrackedDays;
-        acc.totalDays += row.totalDays;
-        return acc;
-      },
-      { fairRentalDays: 0, personalUseDays: 0, vacantDays: 0, untrackedDays: 0, totalDays: 0 },
-    );
-
-    return { rows, totals };
-  };
+  const buildTaxUseDaysSummary = (snapshotPropertyFilter, snapshotUnitFilter) =>
+    countUseDays({ yearFilter, todayIso, properties, propertyNameById, units, leases, usePeriods, taxDayOverrides, snapshotPropertyFilter, snapshotUnitFilter });
 
   const taxPrintUnitOptions = useMemo(() => {
     if (taxPrintProperty === "all") return [{ value: "all", label: "All units" }];
@@ -677,6 +597,10 @@ export function useTaxWorkspaceController({
     const calculatedTaxes = Number(totalsById.taxes || 0);
     const taxesOverridden = rawFiledAmountOverrides.taxes !== "" && rawFiledAmountOverrides.taxes != null;
     const insuranceOverridden = rawFiledAmountOverrides.insurance !== "" && rawFiledAmountOverrides.insurance != null;
+    // Compare gross escrow deposits to gross payouts before allocating the residual.
+    const grossSupport = (category) => filteredTransactions
+      .filter(tx => tx.type === "Expense" && !tx.capitalImprovement && tx.category === category)
+      .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
     const escrowEstimate = buildEscrowAllocationEstimate({
       year: yearFilter,
       currentYear: String(todayIso || "").slice(0, 4),
@@ -686,8 +610,8 @@ export function useTaxWorkspaceController({
       loanPayments,
       transactions: activeTx,
       escrowDisbursements,
-      directTaxesAmount: calculatedTaxes,
-      directInsuranceAmount: calculatedInsurance,
+      directTaxesAmount: grossSupport("Taxes") || calculatedTaxes,
+      directInsuranceAmount: grossSupport("Insurance") || calculatedInsurance,
       taxesOverridden,
       insuranceOverridden,
     });
@@ -702,7 +626,7 @@ export function useTaxWorkspaceController({
     totalsById.mortgageInterest = deductibleLoanInterest;
     totalsById.depreciation = depreciation;
 
-    const schedule = scheduleELines.map((line) => ({ ...line, total: totalsById[line.id] || 0 }));
+    const schedule = scheduleELines.map((line) => ({ ...line, total: roundedMoney(totalsById[line.id]) }));
     const opExp = schedule.reduce((sum, line) => {
       if (line.id === "rents" || line.id === "mortgageInterest" || line.id === "depreciation") {
         return sum;
@@ -788,15 +712,16 @@ export function useTaxWorkspaceController({
       ? properties
       : properties.filter((property) => property.id === snapshotPropertyFilter);
 
+    const net = roundedMoney(roundedMoney(grossRent) - opExp - roundedMoney(deductibleLoanInterest) - roundedMoney(depreciation));
     return {
       metrics: {
-        grossRent,
-        opExp,
-        deductibleLoanInterest,
-        depreciation,
-        scheduleE: grossRent - opExp - deductibleLoanInterest - depreciation,
+        grossRent: roundedMoney(grossRent),
+        opExp: roundedMoney(opExp),
+        deductibleLoanInterest: roundedMoney(deductibleLoanInterest),
+        depreciation: roundedMoney(depreciation),
+        scheduleE: net,
         carryoverLoss,
-        adjustedScheduleE: grossRent - opExp - deductibleLoanInterest - depreciation - carryoverLoss,
+        adjustedScheduleE: roundedMoney(net - carryoverLoss),
       },
       filedAmountOverrides: {
         mortgageInterest: {
@@ -859,6 +784,8 @@ export function useTaxWorkspaceController({
       properties,
       units,
       taxDayOverrides,
+      todayIso,
+      escrowDisbursements,
       taxCarryoverByScope,
       taxFiledAmountOverrides,
       appSettings.deMinimisElectionEnabled,
@@ -868,7 +795,20 @@ export function useTaxWorkspaceController({
   );
 
   const taxReportingSnapshot = useMemo(
-    () => (unitFilter === "all" ? taxSnapshot : buildTaxSnapshot(propertyFilter, "all")),
+    () => {
+      const snapshot = unitFilter === "all" ? taxSnapshot : buildTaxSnapshot(propertyFilter, "all");
+      if (propertyFilter !== "all" || properties.length < 2) return snapshot;
+      // A payout at one address must not replace another property's estimate.
+      const escrowByProperty = properties.map(property => {
+        const support = buildTaxSnapshot(property.id, "all").filedAmountOverrides;
+        return {
+          propertyId: property.id,
+          taxes: snapshot.filedAmountOverrides.taxes.overridden ? null : support.taxes,
+          insurance: snapshot.filedAmountOverrides.insurance.overridden ? null : support.insurance,
+        };
+      });
+      return { ...snapshot, escrowByProperty };
+    },
     [propertyFilter, unitFilter, taxSnapshot],
   );
 
@@ -889,7 +829,7 @@ export function useTaxWorkspaceController({
 
     if (scopedEscrowLoans.length === 0) return [];
 
-    const scopedDisbursements = escrowDisbursementRows;
+    const scopedDisbursements = escrowDisbursementRows.filter(entry => entry.date?.startsWith(`${yearFilter}-`));
     const scopedTaxTransactions = activeTx.filter((transaction) => (
       transaction.type === "Expense"
       && transaction.date.startsWith(yearFilter)
@@ -902,7 +842,7 @@ export function useTaxWorkspaceController({
       && transaction.category === "Insurance"
       && (propertyFilter === "all" || transaction.propertyId === propertyFilter)
     ));
-    const unresolvedDisbursements = scopedDisbursements.filter((entry) => !entry.linkedTransaction && !entry.suggestedTransaction);
+    const unresolvedDisbursements = scopedDisbursements.filter((entry) => !entry.linkedTransaction);
     const taxDisbursements = scopedDisbursements.filter((entry) => entry.category === "Taxes");
     const insuranceDisbursements = scopedDisbursements.filter((entry) => entry.category === "Insurance");
     const warnings = [];
@@ -1043,7 +983,7 @@ export function useTaxWorkspaceController({
     const effectiveUnit = taxPrintScope === "current" ? unitFilter : taxPrintScope === "all" ? "all" : taxPrintUnit;
 
     const snapshot = buildTaxSnapshot(effectiveProperty, effectiveUnit);
-    const title = `Tax Center Report (${yearFilter})`;
+    const title = `Tax Center allocation report (${yearFilter})`;
     const filtersLine = `Property: ${formatPropertyLabel(effectiveProperty)} | Unit: ${formatUnitLabel(effectiveUnit)}`;
 
     const escapeHtmlValue = (value) =>
@@ -1084,7 +1024,7 @@ export function useTaxWorkspaceController({
       .join("");
 
     const daysRows = snapshot.useDays.rows
-      .map((row) => `<tr><td>${escapeHtmlValue(row.propertyName)}</td><td>${escapeHtmlValue(row.unit)}</td><td class="num">${row.fairRentalDays}</td><td class="num">${row.personalUseDays}</td><td class="num">${row.vacantDays}</td><td class="num">${row.untrackedDays}</td></tr>`)
+      .map((row) => `<tr><td>${escapeHtmlValue(row.propertyName)}</td><td>${escapeHtmlValue(occupancyNote(row))}</td><td class="num">${row.fairRentalDays}</td><td class="num">${row.personalUseDays}</td><td class="num">${row.vacantDays}</td><td class="num">${row.untrackedDays}</td></tr>`)
       .join("");
 
     const otherExpenseRows = snapshot.otherExpenseDetail
@@ -1203,9 +1143,13 @@ export function useTaxWorkspaceController({
       + ".amount-neutral { color: #0f172a; font-weight: 600; }"
       + "@media print { body { margin: 10mm; } .section { break-inside: avoid; } }"
       + `</style></head><body><h1>${escapeHtmlValue(title)}</h1><div class="muted">${escapeHtmlValue(filtersLine)}</div>`
+      + "<p>Allocation estimates use ledger amounts, insurance coverage dates and filed overrides. For Schedule E totals including loan PMI and year-end adjustments, use the form worksheet.</p>"
       + `<section class="section"><h2>Summary</h2><div class="kpi-grid">${summaryRows}</div></section>`
+      + [snapshot.filedAmountOverrides.taxes, snapshot.filedAmountOverrides.insurance]
+        .filter(item => item.estimatedFromEscrow)
+        .map(item => `<p>${escapeHtmlValue(item.estimatedSourceLabel)} ${escapeHtmlValue(currency(item.estimatedAmount))}</p>`).join("")
       + `<section class="section"><h2>Filing Metadata</h2><table><thead><tr><th>Property</th><th>Address</th><th>Placed in service / purchased</th></tr></thead><tbody>${metadataRows}</tbody></table></section>`
-      + `<section class="section"><h2>Fair Rental / Personal Use Days</h2><table><thead><tr><th>Property</th><th>Unit</th><th class="num">Fair rental</th><th class="num">Personal use</th><th class="num">Vacant</th><th class="num">Untracked</th></tr></thead><tbody>${daysRows}<tr><td colspan="2"><strong>Total</strong></td><td class="num"><strong>${snapshot.useDays.totals.fairRentalDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.personalUseDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.vacantDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.untrackedDays}</strong></td></tr></tbody></table></section>`
+      + `<section class="section"><h2>Occupancy estimates by unit (review personal-use exceptions)</h2><table><thead><tr><th>Property</th><th>Unit</th><th class="num">Fair rental</th><th class="num">Personal use</th><th class="num">Vacant</th><th class="num">Untracked</th></tr></thead><tbody>${daysRows}<tr><td colspan="2"><strong>Unit-days only (not line 2)</strong></td><td class="num"><strong>${snapshot.useDays.totals.fairRentalDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.personalUseDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.vacantDays}</strong></td><td class="num"><strong>${snapshot.useDays.totals.untrackedDays}</strong></td></tr></tbody></table></section>`
       + `<section class="section"><h2>Schedule E Tie-Out</h2><table><thead><tr><th>Item</th><th class="num">Amount</th></tr></thead><tbody>${tieOutRows}</tbody></table></section>`
       + (byUnitScheduleSection || allPropertiesScheduleSection ? "" : `<section class="section"><h2>Schedule E Breakdown</h2><table><thead><tr><th>Category</th><th class="num">Total</th></tr></thead><tbody>${scheduleRows}</tbody></table></section>`)
       + byUnitScheduleSection

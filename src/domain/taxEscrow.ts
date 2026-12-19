@@ -1,6 +1,7 @@
 import type { Loan, LoanPayment, Transaction } from "../models.ts";
 
 type EscrowDisbursementLike = {
+  linkedTransactionId?: string;
   amount?: number;
   category?: string;
   date?: string;
@@ -78,6 +79,8 @@ function supportTotalsFromHistory(args: {
     (acc, entry) => {
       const propertyId = String(entry.propertyId || args.loansById[String(entry.loanId || "")]?.propertyId || "");
       if (!matchesProperty(propertyId)) return acc;
+      if (entry.linkedTransactionId && args.transactions.some(tx => tx.id === entry.linkedTransactionId &&
+        tx.type === "Expense" && tx.propertyId === propertyId && tx.category === entry.category)) return acc;
       if (entry.category === "Taxes") acc.taxes += Number(entry.amount || 0);
       if (entry.category === "Insurance") acc.insurance += Number(entry.amount || 0);
       return acc;

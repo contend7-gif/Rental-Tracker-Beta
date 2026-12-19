@@ -291,6 +291,10 @@ export function buildPlanningAssumptionAudit(args: {
     { category: "Model", label: "Included utilities / mo", value: Number(args.assumptions.includedUtilitiesMonthly || 0) > 0 ? `${Math.round(Number(args.assumptions.includedUtilitiesMonthly || 0))}` : "Auto" },
     {
       category: "Forecast",
+      label: "Rent timing", value: "Full month at the rate active on the 15th, without proration",
+    },
+    {
+      category: "Forecast",
       label: "Rent forecast mode",
       value: forecastOptions.assumeRerentAfterTurnover ? "Assume re-rent after turnover" : "Only signed leases",
       note: forecastOptions.assumeRerentAfterTurnover ? `Rent source ${forecastOptions.rerentRentSource || "target"} | term ${Number(forecastOptions.rerentTermMonths || 12)} mo` : "",
@@ -334,7 +338,7 @@ export function buildPlanningRecommendedMoves(args: {
     : Number(args.summary.firstYearCashFlow || 0);
   const moves: PlanningRecommendedMove[] = [];
   const nextMilestone = (args.milestones || [])[0] || null;
-  const turnoverCandidate = (args.turnoverRows || []).find((row) => row.nextTurnoverDate);
+  const turnoverCandidate = args.turnoverRows?.find(row => row.renewalWarning) || args.turnoverRows?.find(row => row.nextTurnoverDate);
 
   if (projectedCashFlow < 0) {
     moves.push({
@@ -366,17 +370,22 @@ export function buildPlanningRecommendedMoves(args: {
     });
   }
 
-  if (turnoverCandidate && turnoverCandidate.nextTurnoverDate) {
+  if (turnoverCandidate) {
     moves.push({
       id: "turnover-plan",
       priority: "medium",
-      title: `Prepare for ${formatUnitLabel(turnoverCandidate.unit)} turnover`,
-      detail: `${turnoverCandidate.propertyName} ${formatUnitLabel(turnoverCandidate.unit)} turns over on ${turnoverCandidate.nextTurnoverDate}. Capturing downtime, concessions, and target rent will make the forecast more trustworthy.`,
-      actionLabel: "Set turnover assumptions",
+      title: `Review ${formatUnitLabel(turnoverCandidate.unit)} renewal assumptions`,
+      detail: [
+        turnoverCandidate.propertyName,
+        turnoverCandidate.renewalWarning,
+        turnoverCandidate.nextTurnoverDate && `${turnoverCandidate.milestoneKind || "Planning milestone"}: ${turnoverCandidate.nextTurnoverDate}.`,
+        "Confirm renewal or move-out before planning vacancy.",
+      ].filter(Boolean).join(" "),
+      actionLabel: "Review rent assumptions",
     });
   }
 
-  if (nextMilestone) {
+  if (nextMilestone && !nextMilestone.leaseEnd) {
     moves.push({
       id: "next-milestone",
       priority: "low",

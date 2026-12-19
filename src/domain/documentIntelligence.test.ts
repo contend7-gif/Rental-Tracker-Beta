@@ -1288,3 +1288,13 @@ test("utility payment coupons do not turn a mailing address into a second servic
 test("unreadable receipts do not fabricate an expense from their filename", () => {
   assert.equal(inferDocumentExpenseSuggestion({document:{name:"unreadable-receipt.png",type:"Receipt",propertyId:"p1",extractedText:""}}),null);
 });
+
+test("order confirmations with fixture names are not service requests, even without the email footer", () => {
+  for (const footer of ["", "Working hard to get your order ready. Unsubscribe from emails."]) {
+    const document = { name: "Home Depot order confirmation", type: "Receipt", propertyId: "p",
+      extractedText: "Order #WH49235872. Light fixture and electrical supplies. Total $189.00. " + footer, tags: [] };
+    assert.equal(inferDocumentWorkOrderSuggestion({ document, transaction: { id: "tx", amount: 189, propertyId: "p" } as never }), null);
+    assert.ok(inferDocumentWorkOrderSuggestion({ document: { ...document,
+      extractedText: "Work order #32. Service call to repair plumbing leak. Labor charge $190." } }));
+  }
+});

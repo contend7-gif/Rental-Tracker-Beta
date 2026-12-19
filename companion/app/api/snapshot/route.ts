@@ -6,8 +6,13 @@ import { mortgagePaymentStatus, parseMortgagePayment } from '@/lib/mortgage-paym
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   if (!getRequestUser(request)) return Response.json({ error: 'Sign in is required.' }, { status: 401 });
-  const data = await readDesktopSnapshot();
-  return Response.json({ ...data, mortgagePayments: await listMortgagePaymentReceipts(data.snapshot) }, { headers: privateHeaders });
+  try {
+    const data = await readDesktopSnapshot();
+    return Response.json({ ...data, mortgagePayments: await listMortgagePaymentReceipts(data.snapshot) }, { headers: privateHeaders });
+  } catch (error) {
+    console.error('Desktop snapshot read failed', error);
+    return Response.json({ error: 'The desktop snapshot is temporarily unavailable.' }, { status: 503, headers: privateHeaders });
+  }
 }
 
 export async function POST(request: Request) {
