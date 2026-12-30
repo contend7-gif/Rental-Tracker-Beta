@@ -1,3 +1,4 @@
+import { paymentEvidence } from "../transactions/transactionPresentation.js";
 // This checklist organizes existing review work; it never signs off a record.
 export function buildYearEndChecklist({ taxReportingSummary = {}, taxReadinessSummary = {}, loanReviewInbox = {}, yearFilter, todayIso = "" } = {}) {
   const resolveNow = [];
@@ -11,10 +12,13 @@ export function buildYearEndChecklist({ taxReportingSummary = {}, taxReadinessSu
     .map((row) => [row.source.id, row])).values()];
   const isMileage = (row) => row.source.category === "Auto and travel" && Number(row.source.mileageMiles) > 0;
   const cashExpenses = expenses.filter((row) => !isMileage(row));
-  const paymentPending = cashExpenses.filter((row) => !row.source.reconciled);
+  const paymentPending = cashExpenses.filter(({ source }) => {
+    const evidence = paymentEvidence(source, todayIso);
+    return !source.reconciled || (evidence.scheduled && !evidence.paid && !evidence.matched) || source.sourceConfirmation?.status === "failed";
+  });
   const receiptPending = cashExpenses.filter((row) => !row.documentCount && !row.source.receiptName && row.source.reviewOverrides?.missing_receipt !== "not_available");
   add("payments", "Payment verification", paymentPending.length,
-    "Not bank matched. Check payment evidence and the paid date; a receipt and a bank match are separate checks.", "ledger");
+    "Check payment evidence and the actual paid date. Scheduled autopay is not proof of payment. Manual acceptance is separate from bank matching.", "ledger");
   add("receipts", "Receipt support", receiptPending.length,
     "Attach the missing receipt or document the available evidence. Payment verification alone does not supply an itemized receipt.", "documents");
   add("transactions", "Transaction tax review", sectionCount("transactions"),
@@ -47,5 +51,7 @@ export function buildYearEndChecklist({ taxReportingSummary = {}, taxReadinessSu
       helper: immediate.map((issue) => issue.label).join("; "), action: { kind: "tab", target: "loans" },
     });
   }
-  return { resolveNow, awaitingDocuments, beforeYearEnd, paymentCount: paymentPending.length, receiptCount: receiptPending.length };
+  const paymentIds = new Set(paymentPending.map(row => row.source.id));
+  const overlap = receiptPending.filter(row => paymentIds.has(row.source.id)).length;
+  return { overlap, uniqueCount: paymentPending.length + receiptPending.length - overlap, paymentPending, receiptPending, resolveNow, awaitingDocuments, beforeYearEnd, paymentCount: paymentPending.length, receiptCount: receiptPending.length };
 }

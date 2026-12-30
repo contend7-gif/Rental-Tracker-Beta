@@ -1,3 +1,4 @@
+import { paymentEvidence, transactionAllocation } from "./transactionPresentation.js";
 import { useEffect, useState } from "react";
 import { FileEmptyState, RecordDetailPanel, RecordFilePreview } from "../shared/RecordDetailPanel.jsx";
 import { Archive, CalendarRange, CheckCircle2, FilePlus2, Hammer, Landmark, Trash2 } from "lucide-react";
@@ -181,6 +182,7 @@ export function TransactionDetailsDialog({
   openRelatedLease,
   parentLeaseId,
   selectedTxn,
+  rentalUse, deductible, todayIso,
   selectedTxnReview,
   selectedTxnReviewFocusKey,
   selectedTxnLinkedWorkOrder,
@@ -212,6 +214,8 @@ export function TransactionDetailsDialog({
   const selectedTxnTaxLabel = selectedTxn ? transactionTaxStatusLabel(selectedTxn, selectedTxnReview?.readiness, selectedTxnIsTaxRelevant) : "";
   const selectedTxnCategoryLabel = selectedTxn ? transactionCategoryStatusLabel(selectedTxn) : "";
   const selectedTxnScheduleLabel = selectedTxn ? transactionScheduleLabel(selectedTxn) : "";
+  const allocation = selectedTxn?.type === "Expense" ? transactionAllocation(selectedTxn, rentalUse, deductible) : null;
+  const evidence = paymentEvidence(selectedTxn || {}, todayIso);
   const selectedTxnStatusCards = selectedTxn
     ? [
         {
@@ -287,6 +291,16 @@ export function TransactionDetailsDialog({
                 {Number(selectedTxn.mileageRate || 0) > 0 ? ` x ${currency(Number(selectedTxn.mileageRate || 0))}/mi` : ""}
               </div>
             ) : null}
+            {allocation && <section aria-label="Tax allocation and payment evidence" className="mt-3 rounded-lg border bg-slate-50 p-3 text-sm">
+              <div className="flex flex-wrap justify-between gap-1"><strong>Tax allocation</strong><span>{allocation.override ? "Owner-use override active" : "No owner-use override"}</span></div>
+              <dl className="my-2 grid gap-2 sm:grid-cols-3 tabular-nums">
+                <div><dt>Rental {allocation.rentalPct}%</dt><dd>{currency(allocation.rentalAmount)}</dd></div>
+                <div><dt>Owner {allocation.ownerPct}%</dt><dd>{currency(allocation.ownerAmount)}</dd></div>
+                <div><dt>Deductible</dt><dd>{allocation.deductibleAmount == null ? "Check allocation" : currency(allocation.deductibleAmount)}</dd></div>
+              </dl>
+              <p>{evidence.payment} · {evidence.matched ? "Bank matched" : "No bank match"} · {evidence.taxReviewed ? "Tax reviewed" : "Tax review open"}</p>
+              {evidence.scheduled && <p className="mt-1 text-xs text-amber-800">A scheduled autopay alone does not verify payment. Check the actual payment date and reporting year.</p>}
+            </section>}
             <nav aria-label="Transaction detail sections" className="mt-3 flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
               {[["overview", "Overview"], ["review", `Review (${selectedTxnReview?.issues?.length || 0})`], ["files", `Files (${selectedTransactionDocuments.length})`]].map(([key, label]) => <Button key={key} size="sm" variant={detailSection === key ? "default" : "ghost"} aria-pressed={detailSection === key} onClick={() => setDetailSection(key)}>{label}</Button>)}
             </nav>

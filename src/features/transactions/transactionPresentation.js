@@ -47,8 +47,32 @@ export function transactionPostingStatusLabel(transaction, todayIso = "") {
   return "Posted";
 }
 
+export function paymentEvidence(transaction = {}, todayIso = "") {
+  const confirmation = transaction.sourceConfirmation?.status;
+  const scheduled = /\b(?:scheduled|auto\s*pay pending|payment pending)\b/i.test(
+    [transaction.description, transaction.notes, transaction.sourceConfirmation?.text].join(" ")) ||
+    (todayIso && transaction.date > todayIso && Boolean(transaction.recurringTemplateId || transaction.tenantLedgerEntryId));
+  const matched = Boolean(transaction.bankImportId && transaction.reconciled);
+  const paid = confirmation === "completed";
+  const payment = confirmation === "failed" ? "Failed" : paid ? "Paid per confirmation" :
+    matched ? "Payment evidenced by bank match" : scheduled ? "Scheduled only" :
+    confirmation === "initiated" ? "Initiated only" : "Payment unverified";
+  return { payment, matched, paid, scheduled: Boolean(scheduled), taxReviewed: Boolean(transaction.taxChecked) };
+}
+
+export function transactionAllocation(transaction, rentalUse, deductible) {
+  const rental = rentalUse?.(transaction) ?? transaction.rentalUsePct ?? (1 - Number(transaction.ownerUsePct || 0));
+  const cents = Math.round(transaction.amount * 100);
+  const rentalCents = Math.round(cents * rental);
+  return { rentalPct: (100 * rental).toFixed(2), ownerPct: (100 * (1 - rental)).toFixed(2),
+    rentalAmount: rentalCents / 100, ownerAmount: (cents - rentalCents) / 100,
+    deductibleAmount: deductible?.(transaction) ?? transaction.deductibleAmount,
+    override: Boolean(transaction.ownerUsePctOverride) };
+}
+
 export function transactionReconciliationStatusLabel(transaction, todayIso = "") {
-  if (isFutureDatedTransaction(transaction, todayIso) && (transaction?.recurringTemplateId || transaction?.tenantLedgerEntryId) && !transaction?.bankImportId) {
+  const evidence = paymentEvidence(transaction || {}, todayIso);
+  if (evidence.scheduled && !evidence.paid && !evidence.matched && transaction?.sourceConfirmation?.status !== "failed") {
     return "Scheduled";
   }
   if (transaction?.bankImportId && transaction?.reconciled) return "Bank matched";

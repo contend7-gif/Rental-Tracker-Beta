@@ -26,7 +26,7 @@ export const SETTINGS_TOOLTIPS = {
 } as const;
 
 export const DASHBOARD_METRIC_OPTIONS = [
-  { id: "grossRent", label: "Gross Rent YTD" },
+  { id: "grossRent", label: "Gross rent by receipt date YTD" },
   { id: "deductibleExpenses", label: "Deductible Expenses" },
   { id: "mortgageInterest", label: "Mortgage Interest" },
   { id: "mortgagePaid", label: "Mortgage Paid" },

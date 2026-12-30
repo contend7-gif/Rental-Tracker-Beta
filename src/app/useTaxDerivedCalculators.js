@@ -93,6 +93,7 @@ export function useTaxDerivedCalculators({
   return {
     effectiveLoanPaymentDeductibleInterest,
     effectiveLoanPaymentRentalUsePct,
+    effectiveTransactionRentalUsePct,
     effectiveTransactionDeductibleAmount,
     observedLoanDefaultsById,
   };

@@ -276,7 +276,7 @@ export function TaxWorkspace({
   loanReviewInbox,
   todayIso,
   navigateWithDashboardContext,
-  openTransaction,
+  openTransaction, openPosting, reviewTransactions = [],
   ownerCommunicationCollapsed,
   ownerMonthlyRows,
   ownerMonthlyTotals,
@@ -352,6 +352,25 @@ export function TaxWorkspace({
   const scheduleEPropertyWorksheet = taxReportingSummary?.worksheet || { columns: [], rows: [] };
   const hasEstimates = scheduleEPropertyWorksheet.columns.some(column => column.provisional);
   const scheduleEWorksheetPageGroups = scheduleEWorksheetPages(scheduleEPropertyWorksheet, 3);
+  const renderBlockerLinks = (item) => {
+    const records = item.key === "transactions" ? item.records : item.entries;
+    const links = (records || []).map(record => {
+      if (!record.sourceId) return null;
+      const txn = item.key === "transactions" && reviewTransactions.find(row => row.id === record.sourceId);
+      const loan = record.targetView === "loans" && visibleLoans.find(row => row.id === record.sourceId);
+      if (!txn && !loan && !record.leaseId) return null;
+      const open = () => {
+        if (txn) return openTransaction(txn);
+        if (record.leaseId) return openPosting(record);
+        setActiveTaxTab("loans");
+        requestAnimationFrame(() => document.getElementById("loan-review-" + loan.id)?.focus());
+      };
+      return <button key={record.sourceId} type="button" className="block w-full py-1 text-left text-xs text-blue-800 underline" onClick={open}>
+        {record.recordLabel || loan?.lender} {record.helperText}
+      </button>;
+    }).filter(Boolean);
+    return links.length ? <details className="mt-1 break-words" open={links.length === 1}><summary className="cursor-pointer text-xs">Affected records ({links.length})</summary>{links}</details> : null;
+  };
   const taxPacketOpenItems = taxPacketSummary?.openItems || [];
   const taxReadinessCounts = readinessCounts({ taxPacketSummary, taxReadinessSummary, taxReportingSummary });
   const taxPacketSupportBuckets = supportBuckets(taxPacketSummary?.documentChecklist || {}).filter((bucket) => bucket.rows.length > 0);
@@ -361,7 +380,7 @@ export function TaxWorkspace({
   const taxPacketContents = [
     { label: "Schedule E lines", value: taxLineDefs.length, helper: `${taxSourceRowCount} source row${taxSourceRowCount === 1 ? "" : "s"}` },
     { label: "Property worksheets", value: scheduleEWorksheetPageGroups.length, helper: `${scheduleEPropertyWorksheet.columns.length} propert${scheduleEPropertyWorksheet.columns.length === 1 ? "y" : "ies"}` },
-    { label: "Linked support", value: taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0, helper: `${taxPacketSummary?.documentChecklist?.missingSupportCount || 0} missing support` },
+    { label: "Linked support", value: taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0, helper: `${taxReadinessCounts.supportWarnings} missing support` },
     { label: "Review notes", value: taxPacketNeedsNotes.length, helper: taxPacketNeedsNotes.length > 0 ? "Filed differences need notes" : "No note blockers" },
   ];
   const hasTaxCleanupWork = taxReviewOpenCount > 0 || taxReadinessCounts.blockingIssues > 0 || taxReadinessCounts.sourceWarnings > 0 || taxReadinessCounts.supportWarnings > 0;
@@ -380,10 +399,7 @@ export function TaxWorkspace({
     warning.key === "escrow_insurance_possible_duplicate" ||
     warning.key === "mortgage_interest_override_active"
   );
-  const taxWorkspaceReviewCount = Math.max(
-    taxReviewOpenCount,
-    taxReadinessCounts.blockingIssues + taxReadinessCounts.sourceWarnings + taxReadinessCounts.supportWarnings,
-  );
+  const taxWorkspaceReviewCount = taxReviewOpenCount;
   const taxWorkspaceModes = buildTaxWorkspaceModes({
     packageStatus: taxReadinessCounts.packageStatus,
     reviewCount: taxWorkspaceReviewCount,
@@ -487,7 +503,7 @@ export function TaxWorkspace({
         ) : null}
 
         {activeTaxTab === "overview" ? (
-          <TaxCenterOverviewTab
+          <TaxCenterOverviewTab openTransaction={openTransaction} renderBlockerLinks={renderBlockerLinks}
             WORKSPACE_STAT_TILE_CLASS={WORKSPACE_STAT_TILE_CLASS}
             currency={currency}
             exportTaxDetailCsv={exportTaxDetailCsv}
@@ -1137,8 +1153,8 @@ export function TaxWorkspace({
                 ) : (
                   <div className="space-y-3">
                     {visibleLoans.map((loan) => (
+                      <div key={loan.id} tabIndex={-1} id={"loan-review-" + loan.id}>
                       <LoanYearEndTaxCard
-                        key={loan.id}
                         currency={currency}
                         effectiveLoanPaymentDeductibleInterest={effectiveLoanPaymentDeductibleInterest}
                         effectiveLoanPaymentRentalUsePct={effectiveLoanPaymentRentalUsePct}
@@ -1147,7 +1163,7 @@ export function TaxWorkspace({
                         propertyNameById={propertyNameById}
                         updateLoanYearEndReview={updateLoanYearEndReview}
                         yearFilter={yearFilter}
-                      />
+                      /></div>
                     ))}
                   </div>
                 )}
@@ -1207,8 +1223,8 @@ export function TaxWorkspace({
                     <div className="text-sm font-semibold text-slate-900">Packet contents</div>
                     <div className="mt-1 text-xs text-slate-500">What will travel with the print packet and Schedule E exports.</div>
                   </div>
-                  <Badge variant="secondary" className={taxPacketNeedsCleanup ? "!bg-amber-100 !text-amber-800" : "!bg-emerald-50 !text-emerald-700"}>
-                    {taxPacketNeedsCleanup ? "Review before handoff" : "Handoff ready"}
+                  <Badge variant="secondary" className={taxReadinessCounts.packageStatus !== "Ready" ? "!bg-amber-100 !text-amber-800" : "!bg-emerald-50 !text-emerald-700"}>
+                    {taxReadinessCounts.packageStatus !== "Ready" ? "Review before handoff" : "Handoff ready"}
                   </Badge>
                 </div>
                 <div className="mt-3 grid gap-2 md:grid-cols-4">
@@ -1234,16 +1250,17 @@ export function TaxWorkspace({
                     <Badge variant="secondary" className={taxPacketOpenItems.length + taxPacketNeedsNotes.length > 0 ? "!bg-rose-100 !text-rose-700" : "!bg-emerald-50 !text-emerald-700"}>{taxPacketOpenItems.length + taxPacketNeedsNotes.length}</Badge>
                   </div>
                   <div className="mt-2 space-y-2 text-xs">
-                    {taxPacketOpenItems.slice(0, 4).map((item) => (
+                    {taxPacketOpenItems.map((item) => (
                       <div key={`packet-open-${item.key}`} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-slate-900">{item.label}{item.reviewCount > 1 ? ` - ${item.reviewCount} entries` : ""}</div>
-                          <div className="truncate text-slate-500">{item.helperText || "Review source records before relying on packet totals."}</div>
+                          <div className="whitespace-normal break-words font-medium text-slate-900">{item.label}{item.reviewCount > 1 ? ` - ${item.reviewCount} entries` : ""}</div>
+                          <div className="whitespace-normal break-words text-slate-500">{item.helperText || "Review source records before relying on packet totals."}</div>
+                          {renderBlockerLinks(item)}
                         </div>
                         <Button size="sm" variant="secondary" onClick={() => openReviewRoute({ ...routeForReviewSection(item.key || item.sectionKey), view: item.targetView || "review" })}>Fix</Button>
                       </div>
                     ))}
-                    {taxPacketNeedsNotes.slice(0, 3).map((row) => (
+                    {taxPacketNeedsNotes.map((row) => (
                       <div key={`packet-note-${row.field}`} className="rounded-lg border border-slate-200 bg-white p-2.5">
                         <div className="font-medium text-slate-900">{row.label} needs a filed amount note</div>
                         <div className="text-slate-500">Add the note in Schedule E computed-vs-filed before handoff.</div>
@@ -1254,19 +1271,23 @@ export function TaxWorkspace({
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm font-semibold text-slate-900">Support warnings</div>
+                    <div className="text-sm font-semibold text-slate-900">Support groups ({taxReadinessCounts.supportWarnings} rows)</div>
                     <Badge variant="secondary" className={taxPacketSupportBuckets.length > 0 ? "!bg-blue-100 !text-blue-700" : "!bg-emerald-50 !text-emerald-700"}>{taxPacketSupportBuckets.length}</Badge>
                   </div>
                   <div className="mt-2 space-y-2 text-xs">
-                    {taxPacketSupportBuckets.slice(0, 4).map((bucket) => (
+                    {taxPacketSupportBuckets.map((bucket) => (
                       <div key={`packet-support-${bucket.key}`} className="rounded-lg border border-slate-200 bg-white p-2.5">
                         <div className="flex items-center justify-between gap-3">
                           <div className="font-medium text-slate-900">{bucket.label}</div>
                           <span className="text-slate-500">{bucket.rows.length} row{bucket.rows.length === 1 ? "" : "s"}</span>
                         </div>
-                        {bucket.rows[0] ? (
-                          <div className="mt-1 truncate text-slate-500">{bucket.rows[0].description} | {propertyNameById[bucket.rows[0].propertyId] || bucket.rows[0].propertyId} | {currency(bucket.rows[0].deductibleAmount)}</div>
-                        ) : null}
+                        <details className="mt-1"><summary className="cursor-pointer">View source rows</summary>
+                          {bucket.rows.map((row, index) => {
+                            const txn = row.sourceType === "transaction" && reviewTransactions.find(t => t.id === row.sourceId);
+                            const text = [row.date, row.description, propertyNameById[row.propertyId] || row.propertyId, currency(row.deductibleAmount)].filter(Boolean).join(" | ");
+                            return txn ? <button type="button" key={index} className="block break-words py-1 text-left text-blue-800 underline" onClick={() => openTransaction(txn)}>{text}</button> : <p key={index} className="break-words py-1">{text}</p>;
+                          })}
+                        </details>
                       </div>
                     ))}
                     {taxPacketSupportBuckets.length === 0 ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">No support warnings in this scope.</div> : null}

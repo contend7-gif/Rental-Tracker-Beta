@@ -54,7 +54,7 @@ function Stat({ title, value, subtitle, trend, icon: Icon, onClick, compact = fa
             {Icon ? <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-teal-100 bg-teal-50 text-teal-700"><Icon className="h-3.5 w-3.5" /></span> : null}
           </div>
           <div className={`mt-1 max-w-full truncate whitespace-nowrap font-semibold leading-tight text-slate-900 ${valueClassName}`}>{value}</div>
-          {subtitle && <div className="mt-0.5 line-clamp-2 max-w-[12rem] text-xs leading-4 text-slate-500">{subtitle}</div>}
+          {subtitle && <div className="mt-0.5 break-words text-xs leading-4 text-slate-500">{subtitle}</div>}
         </div>
           {trend ? (
             <div className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${trend.tone === "positive" ? "text-emerald-700" : "text-rose-700"}`}>
@@ -200,7 +200,7 @@ function RentCollectionPanel({ currency, rentSummary, seeAllLeases }) {
       </CardHeader>
       <CardContent className="px-4 pb-3 pt-0">
         <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-2">
-          <div><div className="text-base font-semibold text-slate-950">{currency(rentSummary.collectedYtd)}</div><div className="text-xs text-slate-500">Rent recorded YTD</div></div>
+          <div><div className="text-base font-semibold text-slate-950">{currency(rentSummary.collectedYtd)}</div><div className="text-xs text-slate-500">Rent by reporting month YTD</div></div>
           <div><div className="text-base font-semibold text-slate-950">{currency(rentSummary.expectedYtd)}</div><div className="text-xs text-slate-500">Rent scheduled YTD</div></div>
           <div><div className="text-sm font-semibold text-slate-900">{currency(rentSummary.outstanding)}</div><div className="text-xs text-slate-500">Open balance</div></div>
           <div><div className="text-sm font-semibold text-slate-900">{rentSummary.showCollectionRate ? `${rentSummary.collectionRatePct}%` : "Partial"}</div><div className="text-xs text-slate-500">{rentSummary.showCollectionRate ? "Collection rate" : "Schedule coverage"}</div></div>
@@ -396,7 +396,7 @@ function PropertySnapshotPanel({ currency, dashboardOpenReviewItems, dashboardPr
   }
   const rentByProperty = Object.fromEntries(rentSummary.rows.map((row) => [row.propertyId, row]));
   return (
-    <Card className={DASHBOARD_PANEL_CLASS}><SectionTitle title="Property Summary" description={`${dashboardPropertySnapshot.length} properties in scope`} icon={Building2} actionLabel="See all" onAction={seeAllProperties} /><CardContent className="px-5 pb-3 pt-0"><div className="overflow-x-auto border-t border-slate-100"><div className="min-w-[440px]"><div className="grid grid-cols-[1.5fr_.55fr_.7fr_1fr_.65fr] gap-3 py-2 text-xs font-semibold uppercase text-slate-500"><span>Property</span><span>Units</span><span>Occupancy</span><span>Rent recorded</span><span>Alerts</span></div>{dashboardPropertySnapshot.slice(0, 3).map((snapshot) => { const rent = rentByProperty[snapshot.property.id]; const alerts = reviewCountFor(snapshot.property.id); return <button key={snapshot.property.id} type="button" className="grid w-full grid-cols-[1.5fr_.55fr_.7fr_1fr_.65fr] gap-3 border-t border-slate-100 py-3 text-left text-sm hover:bg-slate-50/80" onClick={() => openPropertyFromSnapshot(snapshot.property.id)}><span><span className="block font-semibold text-slate-900">{snapshot.property.name}</span><span className="block truncate text-xs text-slate-500">{snapshot.property.address}</span></span><span>{snapshot.unitCount}</span><span>{snapshot.occupancyPct}%</span><span>{currency(rent?.collectedYtd || 0)}</span><span className={alerts > 0 ? "font-semibold text-amber-700" : "text-emerald-700"}>{alerts || "None"}</span></button>; })}</div></div></CardContent></Card>
+    <Card className={DASHBOARD_PANEL_CLASS}><SectionTitle title="Property Summary" description={`${dashboardPropertySnapshot.length} properties in scope`} icon={Building2} actionLabel="See all" onAction={seeAllProperties} /><CardContent className="px-5 pb-3 pt-0"><div className="overflow-x-auto border-t border-slate-100"><div className="min-w-[440px]"><div className="grid grid-cols-[1.5fr_.55fr_.7fr_1fr_.65fr] gap-3 py-2 text-xs font-semibold uppercase text-slate-500"><span>Property</span><span>Units</span><span>Occupancy</span><span>Rent by month</span><span>Alerts</span></div>{dashboardPropertySnapshot.slice(0, 3).map((snapshot) => { const rent = rentByProperty[snapshot.property.id]; const alerts = reviewCountFor(snapshot.property.id); return <button key={snapshot.property.id} type="button" className="grid w-full grid-cols-[1.5fr_.55fr_.7fr_1fr_.65fr] gap-3 border-t border-slate-100 py-3 text-left text-sm hover:bg-slate-50/80" onClick={() => openPropertyFromSnapshot(snapshot.property.id)}><span><span className="block font-semibold text-slate-900">{snapshot.property.name}</span><span className="block truncate text-xs text-slate-500">{snapshot.property.address}</span></span><span>{snapshot.unitCount}</span><span>{snapshot.occupancyPct}%</span><span>{currency(rent?.collectedYtd || 0)}</span><span className={alerts > 0 ? "font-semibold text-amber-700" : "text-emerald-700"}>{alerts || "None"}</span></button>; })}</div></div></CardContent></Card>
   );
 }
 
@@ -482,7 +482,7 @@ export function DashboardWorkspace({
   const occupiedUnits = rentSummary.mode === "units" ? rentSummary.rows.filter((row) => row.status === "Occupied").length : rentSummary.rows.reduce((sum, row) => sum + row.occupiedUnits, 0);
   const unitCount = rentSummary.mode === "units" ? rentSummary.rows.length : rentSummary.rows.reduce((sum, row) => sum + row.units, 0);
   const operationalCards = [
-    { title: "Rent recorded", value: currency(rentSummary.collectedYtd), subtitle: `${yearFilter} through ${dashboardAsOfDate}`, icon: ReceiptText, onClick: seeAllTransactions },
+    { title: "Rent by reporting month YTD", value: currency(rentSummary.collectedYtd), subtitle: `${yearFilter} rent, including advances through ${dashboardAsOfDate}`, icon: ReceiptText, onClick: seeAllTransactions },
     { title: "Rent balance", value: rentSummary.scheduleCoveragePartial ? "Review schedule" : currency(rentSummary.outstanding), subtitle: rentSummary.scheduleCoveragePartial ? "Partial lease coverage; review before relying on the balance" : "Scheduled rent less recorded rent", icon: CalendarClock, onClick: seeAllLeases },
     { title: "Net cashflow", value: currency(cashflowSummary.totals.cashflow), subtitle: `${cashflowMonthMode === "rent" ? "Rent-month" : "Cash-date"} basis · ${cashflowSummary.rows.length} recent recorded months`, icon: ChartNoAxesCombined, onClick: seeAllTransactions },
     { title: "Leased units", value: unitCount ? `${occupiedUnits} of ${unitCount}` : "No units in scope", subtitle: `Active leases as of ${dashboardAsOfDate}`, icon: Home, onClick: seeAllProperties },

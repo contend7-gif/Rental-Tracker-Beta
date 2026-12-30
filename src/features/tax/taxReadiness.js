@@ -95,6 +95,11 @@ export function buildTaxReadinessSummary({
     }),
   ];
 
+  sections.find(section => section.key === "transactions").records = (transactionReviewInbox || [])
+    .filter(record => record?.transaction?.id).map(({ transaction, issues }) => ({
+      sourceId: transaction.id, recordLabel: [transaction.date, transaction.description || transaction.category, "$" + Number(transaction.amount).toFixed(2)].join(" | "),
+      helperText: (issues || []).map(issue => issue.label).join(", "),
+    }));
   const reviewCount = sections.reduce((sum, section) => sum + Number(section.reviewCount || 0), 0);
   return {
     yearFilter,

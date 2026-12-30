@@ -107,9 +107,19 @@ export function LeaseEditorDialog({
     setTurnoverSaveFailed(false);
     setTurnoverSaveMessage("");
     setTurnoverBusy(false);
-    setDetailTab(leaseInitialSection);
+    setDetailTab(leaseInitialSection.split(":")[0]);
     setEditingAgreement(!isExistingLease);
   }, [leaseDraft?.id, leaseEditorMode, leaseInitialSection]);
+  const focusEntry = leaseInitialSection.startsWith("payments:") ? leaseInitialSection.slice(9) : "";
+  useEffect(() => {
+    if (!focusEntry || detailTab !== "payments") return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById("posting-" + focusEntry);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusEntry, detailTab]);
   const handleSaveTurnover = async () => {
     setTurnoverBusy(true);
     setTurnoverSaveMessage("");
@@ -557,7 +567,7 @@ export function LeaseEditorDialog({
                                 .join("; ");
 
                               return (
-                                <tr key={entry.id} className="border-b last:border-b-0">
+                                <tr key={entry.id} id={"posting-" + entry.id} tabIndex={-1} className={focusEntry === entry.id ? "bg-amber-100 outline outline-2 outline-amber-600" : "border-b last:border-b-0"}>
                                   <td className="p-1 align-top">{entry.date}</td>
                                   <td className="p-1 align-top">{kindLabel}</td>
                                   <td className="p-1 align-top">{entry.memo || "-"}</td>

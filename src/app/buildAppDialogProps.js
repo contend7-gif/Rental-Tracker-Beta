@@ -289,6 +289,7 @@ export function buildAppDialogGroups(props) {
       selectedTxnLinkedWorkOrder,
       selectedTxnReconcileWarning,
       selectedTxnReconcileWarningText,
+      rentalUse: props.effectiveTransactionRentalUsePct, deductible: props.effectiveTransactionDeductibleAmount, todayIso: props.todayIso,
       selectedTxnReview: getTransactionReview(selectedTxn),
       selectedTxnReviewFocusKey,
       selectedTxnToggleReconcileDisabled,

@@ -2,7 +2,7 @@ import React from "react";
 import { Badge } from "../../../components/ui/badge";
 import { buildYearEndChecklist } from "../yearEndChecklist.js";
 
-export function YearEndChecklistPanel({ onAction, ...context }) {
+export function YearEndChecklistPanel({ onAction, openTransaction, ...context }) {
   const checklist = buildYearEndChecklist(context);
   return (
     <section aria-label="Year-end tax checklist" className="rounded-xl border border-slate-200 bg-white p-4">
@@ -24,6 +24,12 @@ export function YearEndChecklistPanel({ onAction, ...context }) {
           </div>
         ))}
       </div>
+      <p className="mt-2 text-xs text-slate-600">{checklist.paymentCount} payment checks + {checklist.receiptCount} receipt checks − {checklist.overlap} in both = {checklist.uniqueCount} distinct expenses. Tax review can flag those same expenses. Support counts use tax line rows, including loans and assets. Packet blockers count groups and filed notes, not individual transactions.</p>
+      {openTransaction && checklist.uniqueCount > 0 && <details className="mt-2 text-sm"><summary className="cursor-pointer">Review affected expenses ({checklist.uniqueCount})</summary>
+        {[...new Set([...checklist.paymentPending, ...checklist.receiptPending])].map(row => <button key={row.source.id} type="button" className="block py-1 text-left text-blue-800" onClick={() => openTransaction(row.source)}>
+          {row.source.date} · {row.source.description || row.source.category} · {checklist.paymentPending.includes(row) && "Verify payment "} {checklist.receiptPending.includes(row) && "Check receipt"}
+        </button>)}
+      </details>}
       <p className="mt-2 text-xs text-slate-500">Counts describe checks and may overlap. Mileage uses trip records rather than a cash-payment match.</p>
     </section>
   );

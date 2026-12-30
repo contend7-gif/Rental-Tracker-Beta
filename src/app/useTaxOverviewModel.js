@@ -1,3 +1,4 @@
+import { incomeLineForTransaction } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo } from "react";
 import { buildDashboardFiltersSummary, buildTrendDescriptor } from "../store/dashboardContext.ts";
 import {
@@ -5,6 +6,14 @@ import {
   scheduleLineSourceNote,
 } from "./accountingShared.js";
 import { findLoanById } from "../domain/loans.ts";
+
+export function postedIncomeTotals(rows) {
+  const totals = { rentalIncome: 0, otherIncome: 0 };
+  for (const row of rows) {
+    if (row.type === "Income") totals[incomeLineForTransaction(row)] += Number(row.amount);
+  }
+  return totals;
+}
 
 export function useTaxOverviewModel({
   activeTx,
@@ -79,9 +88,11 @@ export function useTaxOverviewModel({
     const currentYearTx = activeTx.filter((txn) => inPeriod(txn, selectedYear));
     const priorYearTx = activeTx.filter((txn) => inPeriod(txn, selectedYear - 1));
 
+    const postedIncome = postedIncomeTotals(currentYearTx);
     return {
-      currentGrossRent: currentYearTx.filter((txn) => txn.type === "Income").reduce((sum, txn) => sum + txn.amount, 0),
-      priorGrossRent: priorYearTx.filter((txn) => txn.type === "Income").reduce((sum, txn) => sum + txn.amount, 0),
+      postedIncome,
+      currentGrossRent: postedIncome.rentalIncome,
+      priorGrossRent: postedIncomeTotals(priorYearTx).rentalIncome,
       currentDeductibleExpenses: currentYearTx.filter((txn) => txn.type === "Expense" && !txn.capitalImprovement).reduce((sum, txn) => sum + effectiveTransactionDeductibleAmount(txn), 0),
       priorDeductibleExpenses: priorYearTx.filter((txn) => txn.type === "Expense" && !txn.capitalImprovement).reduce((sum, txn) => sum + effectiveTransactionDeductibleAmount(txn), 0),
     };
@@ -325,6 +336,7 @@ export function useTaxOverviewModel({
     deductibleExpensesTrend,
     flags,
     grossRentTrend,
+    postedIncome: trendComparisons.postedIncome,
     metrics,
     propertyFilterLabel,
     scheduleEBreakdown,

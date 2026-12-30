@@ -1,3 +1,4 @@
+import { readinessCounts } from "../features/tax/taxPresentation.js";
 import { useMemo } from "react";
 import { buildTaxLineDetailsCsvRows, buildTaxPacketSummary, buildTaxSummary, roundedMoney } from "../features/tax/taxSummary.js";
 import { scheduleEFormFdf, scheduleEFriendlyCsv, scheduleEWorksheetPages } from "../domain/reporting.ts";
@@ -79,6 +80,7 @@ export function useTaxPacketReportingController({
     loans,
     assets,
     documents,
+    leases,
     tenantLedgerEntries,
     yearFilter,
     propertyFilter,
@@ -102,6 +104,7 @@ export function useTaxPacketReportingController({
     [taxReportingArgs],
   );
 
+  const counts = readinessCounts({ taxPacketSummary, taxReadinessSummary, taxReportingSummary });
   const exportTaxDetailCsv = () => {
     const csv = buildTaxLineDetailsCsvRows(taxReportingSummary);
     const scope = sanitizeFileNamePart(propertyFilter === "all" ? "all-properties" : propertyFilter);
@@ -136,11 +139,11 @@ export function useTaxPacketReportingController({
       },
       propertyWorksheet: scheduleEPropertyWorksheet,
       readiness: {
-        label: taxPacketSummary?.readiness?.label || taxReadinessSummary?.label || "Preliminary",
-        status: taxPacketSummary?.readiness?.status || taxReadinessSummary?.status || taxReportingSummary?.status || "preliminary",
-        blockingCount: Number(taxPacketSummary?.openItems?.length || 0),
-        warningCount: Number(taxPacketSummary?.warningCount || 0),
-        supportWarningCount: Number(taxPacketSummary?.documentChecklist?.missingSupportCount || 0),
+        label: counts.packageStatus,
+        status: counts.packageStatus === "Ready" ? "ready" : "preliminary",
+        blockingCount: counts.blockingIssues,
+        warningCount: counts.sourceWarnings,
+        supportWarningCount: counts.supportWarnings,
         sourceRowCount,
         documentCount: Number(taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0),
         notes: [
@@ -241,8 +244,8 @@ export function useTaxPacketReportingController({
       .filter((row) => row.filedAmount != null || row.status === "needs_note")
       .map((row) => `<tr><td>${escapeHtml(row.label)}</td><td class="num">${escapeHtml(currency(row.computedAmount))}</td><td class="num">${row.filedAmount == null ? "-" : escapeHtml(currency(row.filedAmount))}</td><td class="num">${escapeHtml(currency(row.difference || 0))}</td><td>${escapeHtml(row.status === "needs_note" ? "Needs note" : row.status === "difference" ? "Difference" : "Match")}</td></tr>`)
       .join("");
-    const openItems = (taxPacketSummary?.openItems || []).map((item) => `<li><strong>${escapeHtml(item.label)}</strong>: ${escapeHtml(item.helperText || "")}</li>`).join("");
-    const missingSupport = (taxPacketSummary?.documentChecklist?.missingSupport || []).slice(0, 12).map((row) => `<li>${escapeHtml(row.date || "")} ${escapeHtml(row.description || "")} ${escapeHtml(currency(row.deductibleAmount || 0))}</li>`).join("");
+    const openItems = (taxPacketSummary?.openItems || []).flatMap(item => item.entries?.some(entry => entry.recordLabel) ? item.entries : [item]).map((item) => `<li><strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.recordLabel || "")}: ${escapeHtml(item.helperText || "")}</li>`).join("");
+    const missingSupport = [...(taxPacketSummary?.documentChecklist?.missingSupport || []), ...(taxPacketSummary?.documentChecklist?.rentIncomeSupportWarnings || [])].map((row) => `<li>${escapeHtml(row.date || "")} ${escapeHtml(row.description || "")} ${escapeHtml(currency(row.deductibleAmount || 0))}</li>`).join("");
     const packetHtml = `<!doctype html>
       <html>
         <head>
@@ -262,12 +265,12 @@ export function useTaxPacketReportingController({
         </head>
         <body>
           <h1>Tax Prep Packet</h1>
-          <div class="muted">${escapeHtml(yearFilter)} | ${escapeHtml(formatPropertyLabel(propertyFilter))} | ${escapeHtml(taxPacketSummary?.readiness?.label || "Preliminary")}</div>
+          <div class="muted">${escapeHtml(yearFilter)} | ${escapeHtml(formatPropertyLabel(propertyFilter))} | ${escapeHtml(counts.packageStatus)}</div>
           <div class="grid">
             <div class="tile"><div class="muted">Net before passive limitation</div><strong>${escapeHtml(currency(taxPacketSummary?.scheduleSummary?.netRentalIncomeLoss || 0))}</strong></div>
             <div class="tile"><div class="muted">Depreciation</div><strong>${escapeHtml(currency(taxPacketSummary?.depreciationSummary?.total || 0))}</strong></div>
             <div class="tile"><div class="muted">Loan interest</div><strong>${escapeHtml(currency(taxPacketSummary?.loanSummary?.mortgageInterest || 0))}</strong></div>
-            <div class="tile"><div class="muted">Missing support</div><strong>${escapeHtml(taxPacketSummary?.documentChecklist?.missingSupportCount || 0)}</strong></div>
+            <div class="tile"><div class="muted">Missing support</div><strong>${escapeHtml(counts.supportWarnings)}</strong></div>
           </div>
           <h2>Schedule E-style totals</h2>
           ${scheduleEPropertyWorksheet.columns.map(column => `<p>${escapeHtml(column.propertyName)}: ${escapeHtml(column.occupancy)} ${escapeHtml(column.support)}</p>`).join("")}
@@ -278,9 +281,9 @@ export function useTaxPacketReportingController({
           <h2>Depreciation and loan support</h2>
           <p class="muted">Current-year depreciation ${escapeHtml(currency(taxPacketSummary?.depreciationSummary?.total || 0))}. Mortgage interest ${escapeHtml(currency(taxPacketSummary?.loanSummary?.mortgageInterest || 0))}. Escrow deposits are not automatically deducted as taxes or insurance.</p>
           <h2>Document checklist</h2>
-          <p>Linked documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0)} | Loan documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.loanDocumentCount || 0)} | Missing support: ${escapeHtml(taxPacketSummary?.documentChecklist?.missingSupportCount || 0)}</p>
+          <p>Linked documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0)} | Loan documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.loanDocumentCount || 0)} | Missing support: ${escapeHtml(counts.supportWarnings)}</p>
           <ul>${missingSupport || "<li>No missing support rows in this scope.</li>"}</ul>
-          <h2>Open items</h2>
+          <h2>Open items</h2><p>Packet groups and filed notes: ${counts.blockingIssues}. Source review items: ${counts.sourceWarnings}. Support rows may overlap these checks.</p>
           <ul>${openItems || "<li>No open readiness items in this scope.</li>"}</ul>
         </body>
       </html>`;

@@ -803,6 +803,7 @@ function AppContent() {
   const {
     effectiveLoanPaymentDeductibleInterest,
     effectiveLoanPaymentRentalUsePct,
+    effectiveTransactionRentalUsePct,
     effectiveTransactionDeductibleAmount,
     observedLoanDefaultsById,
   } = useTaxDerivedCalculators({
@@ -1236,6 +1237,7 @@ function AppContent() {
     deductibleExpensesTrend,
     flags,
     grossRentTrend,
+    postedIncome,
     metrics,
     propertyFilterLabel,
     scheduleEBreakdown,
@@ -1869,6 +1871,7 @@ function AppContent() {
     dashboardUnitAllocationWeight,
     deductibleExpensesTrend,
     grossRentTrend,
+    postedIncome,
     metrics,
     taxReportingSummary,
     taxSnapshot,
@@ -2481,6 +2484,7 @@ function AppContent() {
   };
 
   const appDialogProps = {
+    effectiveTransactionRentalUsePct, effectiveTransactionDeductibleAmount,
     leaseInitialSection,
     tenantLedgerEntries,
     openLease,

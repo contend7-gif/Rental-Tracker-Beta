@@ -8,6 +8,18 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.18",
+    releaseDate: "2026-12-29",
+    title: "Year-end review and rent reporting",
+    summary: "Trace tenant payments, check tax allocations beside receipts and compare rent by reporting month with rent by receipt date.",
+    changes: [
+      "Filing checks follow linked tenant payments, including advances received in a prior year.",
+      "Read full blocker descriptions, open affected ledger entries and see where payment and receipt checks overlap.",
+      "Review rental and owner shares, the deductible amount and overrides alongside supporting files. Scheduled autopay remains unverified.",
+      "Home separates other income from rent received and identifies the date basis of each rent total.",
+    ],
+  },
+  {
     version: "1.11.17",
     releaseDate: "2026-12-19",
     title: "Duplex tax worksheets and renewal planning",

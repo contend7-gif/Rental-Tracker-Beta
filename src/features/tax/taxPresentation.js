@@ -17,7 +17,7 @@ export function buildTaxWorkspaceModes({ packageStatus = "Preliminary", reviewCo
     {
       key: "review",
       label: "Review & support",
-      badge: reviewCount > 0 ? `${reviewCount} open` : "Ready",
+      badge: reviewCount > 0 ? `${reviewCount} open` : packageStatus,
       description: "Resolve tax checks, depreciation, loan, escrow, and support items.",
       tabs: ["review", "depreciation", "loans", "tools"],
     },
@@ -51,6 +51,7 @@ export function groupByLabel(items = []) {
 }
 
 export function supportStatusForTaxDetail(detail = {}) {
+  if (detail.lineKey === "otherIncome") return detail.documentCount > 0 ? { key: "documented", label: "Income document linked" } : { key: "income_support_missing", label: "Other income support review" };
   if (detail.lineKey === "rentalIncome") {
     if (detail.documentCount > 0) return { key: "lease_backed", label: "Lease-backed" };
     if (detail.reviewStatus === "reviewed") return { key: "rent_roll_supported", label: "Rent-roll supported" };
@@ -99,6 +100,6 @@ export function supportBuckets(documentChecklist = {}) {
     { key: "expense", label: "Expense receipt/document gaps", rows: documentChecklist.expenseSupportGaps || [] },
     { key: "loan", label: "Loan/tax document gaps", rows: documentChecklist.loanDocumentGaps || [] },
     { key: "asset", label: "Asset source gaps", rows: documentChecklist.assetSourceGaps || [] },
-    { key: "rent", label: "Rent income support warnings", rows: documentChecklist.rentIncomeSupportWarnings || [] },
+    { key: "rent", label: "Rent and other income support", rows: documentChecklist.rentIncomeSupportWarnings || [] },
   ];
 }

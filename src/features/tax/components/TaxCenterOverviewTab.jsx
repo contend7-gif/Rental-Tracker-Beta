@@ -50,7 +50,7 @@ function buildChecklistItems({ supportBuckets, taxPacketSummary, taxReadinessSum
   const expenseSupportCount = supportBuckets.find((bucket) => bucket.key === "expense")?.rows.length || 0;
   const loanSupportCount = supportBuckets.find((bucket) => bucket.key === "loan")?.rows.length || 0;
   const assetSupportCount = supportBuckets.find((bucket) => bucket.key === "asset")?.rows.length || 0;
-  const tenantLedgerCount = sectionCount(taxReadinessSummary, "tenantLedger");
+  const tenantLedgerCount = Number(taxPacketSummary?.openItems?.find(item => item.key === "tenant_ledger_unposted_income")?.reviewCount || 0);
   const loanReviewCount = sectionCount(taxReadinessSummary, "loans");
   const assetReviewCount = sectionCount(taxReadinessSummary, "assets");
   const occupancyCount = sectionCount(taxReadinessSummary, "occupancy");
@@ -61,9 +61,9 @@ function buildChecklistItems({ supportBuckets, taxPacketSummary, taxReadinessSum
     {
       key: "tenant-ledger",
       label: "Tenant ledger posting",
-      helper: tenantLedgerCount > 0 ? "Action needed" : "Complete",
+      helper: tenantLedgerCount > 0 ? "Review posting links in Filing package" : "Complete",
       status: tenantLedgerCount > 0 ? "action" : "complete",
-      action: { kind: "view", target: "leaseHistory" },
+      action: tenantLedgerCount ? { kind: "tab", target: "packet" } : { kind: "view", target: "leaseHistory" },
     },
     {
       key: "loans",
@@ -161,7 +161,7 @@ function supportActionForBucket(bucket) {
 }
 
 export function TaxCenterOverviewTab({
-  currency,
+  currency, openTransaction, renderBlockerLinks,
   exportTaxDetailCsv,
   goToTab,
   navigateWithDashboardContext,
@@ -183,7 +183,8 @@ export function TaxCenterOverviewTab({
   const checklistItems = buildChecklistItems({ supportBuckets, taxPacketSummary, taxReadinessSummary });
   const completeCount = checklistItems.filter((item) => item.status === "complete").length;
   const completionPct = Math.round((completeCount / Math.max(1, checklistItems.length)) * 100);
-  const topBlockingItems = openItems.slice(0, 2);
+  const topBlockingItems = [...openItems, ...(taxReportingSummary?.computedFiledRows || [])
+    .filter(row => row.status === "needs_note").map(row => ({ key: row.field, label: row.label + " needs a filed amount note", helperText: "Review computed and filed amounts.", note: true }))];
   const nextActions = buildNextActions({ counts, supportBuckets, taxReadinessSummary });
   const scheduleEBeforeCarryover = Number(taxReportingSummary?.netRentalIncomeLoss || 0);
   const passiveLossCarryover = Number(taxSnapshot?.metrics?.carryoverLoss || 0);
@@ -205,6 +206,7 @@ export function TaxCenterOverviewTab({
     navigateWithDashboardContext(action.target);
   };
   const runOpenItemAction = (item) => {
+    if (item.note) return goToTab("schedule");
     if (item?.targetView === "loans") {
       goToTab("loans");
       return;
@@ -259,7 +261,7 @@ export function TaxCenterOverviewTab({
           </div>
         </div>
 
-        <YearEndChecklistPanel taxReportingSummary={taxReportingSummary} taxReadinessSummary={taxReadinessSummary} loanReviewInbox={loanReviewInbox} yearFilter={yearFilter} todayIso={todayIso} onAction={runAction} />
+        <YearEndChecklistPanel openTransaction={openTransaction} taxReportingSummary={taxReportingSummary} taxReadinessSummary={taxReadinessSummary} loanReviewInbox={loanReviewInbox} yearFilter={yearFilter} todayIso={todayIso} onAction={runAction} />
 
         <div className={`${SECTION_CLASS} p-4`}>
           <div className="text-base font-semibold text-slate-900">Schedule E summary (computed)</div>
@@ -300,11 +302,12 @@ export function TaxCenterOverviewTab({
                     <div className="flex min-w-0 gap-3">
                       <div className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-rose-100 text-xs font-semibold text-rose-700">{index + 1}</div>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-900">{item.label}</div>
+                        <div className="whitespace-normal break-words text-sm font-semibold text-slate-900">{item.label}</div>
                         <div className="mt-0.5 text-xs text-slate-500">
-                          {item.reviewCount > 1 ? `${pluralize(item.reviewCount, "entry", "entries")} need review` : item.helperText || "Review required"}
+                          {item.reviewCount > 1 ? `${pluralize(item.reviewCount, "entry", "entries")} need review` : "Review required"}
                         </div>
-                        {item.helperText ? <div className="mt-0.5 line-clamp-1 text-xs text-slate-500">{item.helperText}</div> : null}
+                        {item.helperText ? <div className="mt-0.5 break-words text-xs text-slate-500">{item.helperText}</div> : null}
+                        {renderBlockerLinks?.(item)}
                       </div>
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => runOpenItemAction(item)}>Review</Button>
@@ -313,7 +316,7 @@ export function TaxCenterOverviewTab({
               )}
             </div>
             {counts.blockingIssues > 0 ? (
-              <button type="button" className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium text-blue-700 hover:text-blue-800" onClick={() => navigateWithDashboardContext("review")}>
+              <button type="button" className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium text-blue-700 hover:text-blue-800" onClick={() => goToTab("packet")}>
                 View all blocking issues
                 <ArrowRight className="h-4 w-4" />
               </button>

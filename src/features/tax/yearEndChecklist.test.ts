@@ -56,5 +56,5 @@ test("year-end-only non-mortgage review does not promise a Form 1098", () => {
 });
 
 test("empty scopes show no fabricated work or automatic sign-off", () => {
-  assert.deepEqual(buildYearEndChecklist(), { resolveNow: [], awaitingDocuments: [], beforeYearEnd: false, paymentCount: 0, receiptCount: 0 });
+  assert.deepEqual(buildYearEndChecklist(), { overlap: 0, uniqueCount: 0, paymentPending: [], receiptPending: [], resolveNow: [], awaitingDocuments: [], beforeYearEnd: false, paymentCount: 0, receiptCount: 0 });
 });

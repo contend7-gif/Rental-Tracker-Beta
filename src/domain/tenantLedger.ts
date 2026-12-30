@@ -63,7 +63,7 @@ export function compareTenantLedgerEntries(a: TenantLedgerEntry, b: TenantLedger
   return String(a.id || "").localeCompare(String(b.id || ""));
 }
 
-export function buildTenantLedgerSummary(entries: TenantLedgerEntry[]): TenantLedgerSummary {
+export function buildTenantLedgerSummary(entries: TenantLedgerEntry[], onAllocation?: (chargeId: string, creditId: string, amount: number) => void): TenantLedgerSummary {
   const sorted = entries.filter((entry) => !entry.voidedAt).sort(compareTenantLedgerEntries);
   const openCharges: Array<{ entryId: string; remaining: number; extensionId?: string }> = [];
   const unappliedCredits: Array<{ entryId: string; remaining: number; extensionId?: string }> = [];
@@ -88,6 +88,7 @@ export function buildTenantLedgerSummary(entries: TenantLedgerEntry[]): TenantLe
         if (!credit || credit.remaining <= 0 || (credit.extensionId && credit.extensionId !== extensionId)) continue;
 
         const applied = Math.min(credit.remaining, remainingCharge);
+        onAllocation?.(entry.id, credit.entryId, applied);
         credit.remaining -= applied;
         remainingCharge -= applied;
       }
@@ -103,6 +104,7 @@ export function buildTenantLedgerSummary(entries: TenantLedgerEntry[]): TenantLe
         if (!charge || charge.remaining <= 0 || (extensionId && charge.extensionId !== extensionId)) continue;
 
         const applied = Math.min(charge.remaining, toAllocate);
+        onAllocation?.(charge.entryId, entry.id, applied);
         charge.remaining -= applied;
         toAllocate -= applied;
 

@@ -801,6 +801,11 @@ export function AppWorkspaces(props) {
       {view === "tax" && (
         <TaxWorkspace
           {...taxWorkspaceProps}
+          openPosting={(record) => {
+            const lease = props.leases.find(item => item.id === record.leaseId);
+            if (lease) props.openLease(lease, "payments", record.sourceId);
+          }}
+          reviewTransactions={props.activeTx || props.transactions || []}
         />
       )}
       {view === "documents" && (

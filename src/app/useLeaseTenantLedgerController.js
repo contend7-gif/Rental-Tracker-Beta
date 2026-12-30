@@ -376,8 +376,8 @@ export function useLeaseTenantLedgerController({
     });
   };
 
-  const openLease = (lease, section = "overview") => {
-    setLeaseInitialSection(section === "payments" ? "payments" : "overview");
+  const openLease = (lease, section = "overview", entryId = "") => {
+    setLeaseInitialSection(section === "payments" ? (entryId ? "payments:" + entryId : "payments") : "overview");
     prefetchDialog("leaseEditor");
     const draft = {
       ...lease,

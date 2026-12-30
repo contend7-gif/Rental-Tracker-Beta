@@ -1,3 +1,4 @@
+import { buildTenantLedgerSummary } from "../../domain/tenantLedger.ts";
 import { escrowEvidence } from "../../domain/escrowEvidence.js";
 import { loanIdsMatch } from "../../domain/loans.ts";
 import { groupByLabel, supportStatusForTaxDetail } from "./taxPresentation.js";
@@ -75,7 +76,7 @@ function linkedDocumentCount(sourceId, documents = [], field = "transactionId") 
   ).length;
 }
 
-function incomeLineForTransaction(transaction) {
+export function incomeLineForTransaction(transaction) {
   const text = [transaction.category, transaction.description, transaction.notes].join(" ").toLowerCase();
   if (text.includes("fee") || text.includes("deposit") || text.includes("late")) return "otherIncome";
   return "rentalIncome";
@@ -303,24 +304,70 @@ export function buildTaxLineDetailsCsvRows(taxReportingSummary = {}) {
   return [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
 }
 
-function hasLinkedIncomeForLedgerEntry(entry, transactions = []) {
-  if (entry?.transactionId && transactions.some((transaction) => transaction.id === entry.transactionId)) return true;
-  return transactions.some((transaction) => transaction.tenantLedgerEntryId === entry?.id);
+// A charge is a balance, not a second receipt. Follow the same FIFO applications
+// as the ledger, including advances from before the selected reporting year.
+export function tenantPostingWarnings({ tenantLedgerEntries = [], leases = [], transactions = [], yearFilter, propertyFilter = "all" }) {
+  const year = selectedYear(yearFilter);
+  const income = transactions.filter(t => t.type === "Income" && !t.voidedAt && !["void", "voided", "deleted"].includes(t.status));
+  const groups = new Map();
+  for (const entry of tenantLedgerEntries) {
+    if (entry.voidedAt) continue;
+    const key = entry.leaseId || "orphan-" + entry.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
+  }
+  const warnings = [];
+  for (const [leaseId, rows] of groups) {
+    const lease = leases.find(l => l.id === leaseId);
+    const posted = new Set();
+    const paymentIds = new Set(rows.filter(row => row.kind === "payment").map(row => row.id));
+    const covered = new Map();
+    for (const row of rows) {
+      const propertyId = row.propertyId || lease?.propertyId;
+      const links = income.filter(t => (!propertyId || t.propertyId === propertyId) &&
+        ((row.transactionId && t.id === row.transactionId) || (row.id && t.tenantLedgerEntryId === row.id)));
+      // When both sides name the same receipt, count its FIFO application only.
+      if (row.kind === "charge" && row.transactionId && rows.some(r => r.kind === "payment" && r.transactionId === row.transactionId)) continue;
+      if (links.length === 1 && (!row.amount || Math.abs(Number(links[0].amount) - Number(row.amount)) < 0.005) &&
+          (!row.transactionId || links[0].id === row.transactionId) &&
+          (!links[0].tenantLedgerEntryId || links[0].tenantLedgerEntryId === row.id) &&
+          tenantLedgerEntries.filter(r => !r.voidedAt && r.kind === row.kind && r.transactionId && r.transactionId === links[0].id).length <= 1) posted.add(row.id);
+    }
+    buildTenantLedgerSummary(rows, (charge, credit, amount) => {
+      if (posted.has(credit) && paymentIds.has(credit))
+        covered.set(charge, (covered.get(charge) || 0) + amount);
+    });
+    for (const row of rows) {
+      const propertyId = row.propertyId || lease?.propertyId;
+      if (!String(row.date || "").startsWith(year) || !matchesScope({propertyId}, propertyFilter) || posted.has(row.id)) continue;
+      const treatment = String(row.accountingTreatment || "");
+      if (treatment.startsWith("security_deposit_")) continue;
+      const charge = row.kind === "charge" && !row.leaseExtensionId &&
+        (treatment.includes("income") || /\b(?:rent|fees?|cleaning|pet|late)\b/i.test(row.memo || ""));
+      const payment = row.kind === "payment" && treatment.includes("income");
+      if (!charge && !payment) continue;
+      const applied = covered.get(row.id) || 0;
+      if (charge && applied > 0 && applied >= Number(row.amount) - 0.005) continue;
+      warnings.push({ key: "tenant_ledger_unposted_income", label: "Tenant income posting needs verification",
+        targetView: "leaseHistory", sourceId: row.id, leaseId: row.leaseId, propertyId,
+        recordLabel: [lease?.unit && "Unit " + lease.unit, row.date, row.memo || row.kind, "$" + Number(row.amount || 0).toFixed(2)].filter(Boolean).join(" | "),
+        helperText: payment ? "Check the payment link to an active income transaction." :
+          "Linked payments cover $" + applied.toFixed(2) + " of this charge. Check for advances, credits or unpaid balances before posting anything." });
+    }
+  }
+  return warnings;
 }
 
 export function getTaxDoubleCountingWarnings(args = {}) {
   const {
     transactions = [],
     loans = [],
-    tenantLedgerEntries = [],
     yearFilter,
     propertyFilter = "all",
   } = args;
   const year = selectedYear(yearFilter);
   const scopedExpenseTransactions = transactions
     .filter((transaction) => transaction.type === "Expense" && String(transaction.date || "").startsWith(year) && matchesScope(transaction, propertyFilter));
-  const scopedIncomeTransactions = transactions
-    .filter((transaction) => transaction.type === "Income" && String(transaction.date || "").startsWith(year) && matchesScope(transaction, propertyFilter));
   const warnings = [];
 
   loans.filter((loan) => matchesScope(loan, propertyFilter)).forEach((loan) => {
@@ -336,17 +383,7 @@ export function getTaxDoubleCountingWarnings(args = {}) {
     }
   });
 
-  tenantLedgerEntries
-    .filter((entry) => !entry.voidedAt && String(entry.date || "").startsWith(year))
-    .filter((entry) => matchesScope(entry, propertyFilter))
-    .forEach((entry) => {
-      const treatment = String(entry.accountingTreatment || "");
-      if (treatment === "security_deposit_liability" || treatment === "security_deposit_return") return;
-      const looksIncome = !entry.leaseExtensionId && entry.kind === "charge" && (treatment.includes("income") || /rent|fee|cleaning|pet|late/i.test([entry.memo, treatment].join(" ")));
-      if (looksIncome && !hasLinkedIncomeForLedgerEntry(entry, scopedIncomeTransactions)) {
-        warnings.push({ key: "tenant_ledger_unposted_income", label: "Tenant ledger income is not posted to an income transaction", targetView: "leaseHistory", sourceId: entry.id });
-      }
-    });
+  warnings.push(...tenantPostingWarnings(args));
 
   return warnings.filter((warning, index, list) => list.findIndex((candidate) => candidate.key === warning.key && candidate.sourceId === warning.sourceId) === index);
 }
@@ -607,8 +644,10 @@ export function buildTaxSummary(args = {}) {
   };
   const overrideNotes = args.filedAmounts?.overrideNotes || {};
 
+  const doubleCountingWarnings = getTaxDoubleCountingWarnings(args);
+  const ready = args.taxReadinessSummary?.status === "ready" && !doubleCountingWarnings.length;
   return {
-    readiness: getTaxCenterReadinessLabel(args.taxReadinessSummary),
+    readiness: getTaxCenterReadinessLabel(ready ? args.taxReadinessSummary : {}),
     lineDefs: TAX_LINE_DEFS,
     propertyAmounts,
     details,
@@ -618,8 +657,8 @@ export function buildTaxSummary(args = {}) {
     netRentalIncomeLoss: Math.round((totalIncome - totalExpenses) * 100) / 100,
     filedDifferences: compareFiledAmounts(computed, args.filedAmounts || {}),
     computedFiledRows: buildComputedFiledRows(computed, args.filedAmounts || {}, overrideNotes),
-    doubleCountingWarnings: getTaxDoubleCountingWarnings(args),
-    status: args.taxReadinessSummary?.status === "ready" ? "reviewed" : "preliminary",
+    doubleCountingWarnings,
+    status: ready ? "reviewed" : "preliminary",
   };
 }
 
@@ -636,6 +675,7 @@ export function buildTaxPacketSummary(args = {}) {
     .filter((section) => Number(section.reviewCount || 0) > 0)
     .map((section) => ({
       key: section.key,
+      records: section.records || [],
       label: section.label,
       reviewCount: section.reviewCount,
       helperText: section.helperText,
@@ -644,7 +684,7 @@ export function buildTaxPacketSummary(args = {}) {
   const allDetails = Object.values(summary.details).flat();
   const expenseSupportGaps = allDetails.filter((detail) =>
     detail.sourceType === "transaction" &&
-    detail.lineKey !== "rentalIncome" &&
+    detail.source?.type === "Expense" &&
     detail.documentCount === 0
   );
   const loanDocumentGaps = allDetails.filter((detail) =>
@@ -656,7 +696,7 @@ export function buildTaxPacketSummary(args = {}) {
     detail.documentCount === 0
   );
   const rentIncomeSupportWarnings = allDetails.filter((detail) =>
-    detail.lineKey === "rentalIncome" &&
+    ["rentalIncome", "otherIncome"].includes(detail.lineKey) &&
     supportStatusForTaxDetail(detail).key === "income_support_missing"
   );
   const missingSupport = [
@@ -668,10 +708,10 @@ export function buildTaxPacketSummary(args = {}) {
   const groupedOpenItems = groupByLabel([
     ...openItems,
     ...summary.doubleCountingWarnings.map((warning) => ({
-      key: warning.key,
+      ...warning,
       label: warning.label,
       reviewCount: 1,
-      helperText: "Review source records before relying on packet totals.",
+      helperText: warning.helperText || "Review source records before relying on packet totals.",
       targetView: warning.targetView,
     })),
   ]);
