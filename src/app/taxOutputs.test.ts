@@ -18,7 +18,7 @@ const scope = { yearFilter: "2026", todayIso: "2026-12-19", properties: [{ id: p
   propertyNameById: { p: "Duplex" }, units: ["616","614","Shared"].map(name => ({ propertyId, name })),
   leases, usePeriods: periods, taxDayOverrides: {}, snapshotPropertyFilter: "all", snapshotUnitFilter: "all" };
 
-function reports(provisional = false) {
+function reports(provisional = false, pending = false) {
   const output: Record<string,string> = {};
   let controls: any;
   function Harness() {
@@ -28,7 +28,7 @@ function reports(provisional = false) {
         { insurance: { estimatedFromEscrow: true, estimatedAmount: 200, rentalUseApplied: true } } : {} },
       taxFiledAmountOverrides: {}, taxReadinessSummary: {}, assets: [], documents: [], loans: [], loanPayments: [], tenantLedgerEntries: [],
       activeTx: ["Taxes","Repairs"].map((category,i) => ({ id: category, type: "Expense", category,
-        propertyId, date: "2026-01-01", amount: i ? 10000.036 : 9889.036 })),
+        propertyId, date: "2026-01-01", expenseTiming: pending ? undefined : { state: "paid", actualDate: "2026-01-01" }, amount: i ? 10000.036 : 9889.036 })),
       currency: (n: number) => n.toFixed(2), formatUnitLabel: String, formatPropertyLabel: String,
       escapeHtml: String, sanitizeFileNamePart: String, printHtmlDocument: () => false,
       downloadTextAsFile: (content: string, name: string) => { output[name.endsWith(".fdf") ? "schedule-e-form" : name.split("-").slice(0,2).join("-")] = content; },
@@ -42,6 +42,14 @@ function reports(provisional = false) {
   controls.printTaxPacket();
   return { output, summary: controls.taxReportingSummary };
 }
+
+test("unknown payment dates block form data and surface on planning outputs", () => {
+  const { output, summary } = reports(false, true);
+  assert.equal(summary.timing.pending, 2);
+  assert.equal(summary.totalExpenses, 0);
+  assert.equal(output["schedule-e-form"], undefined);
+  for (const key of ["schedule-e", "filled-schedule", "tax-prep"]) assert.match(output[key], /Unresolved payment dates excluded: 2/);
+});
 
 test("overlapping duplex days and projections stay out of line 2 across actual export callbacks", () => {
   const { rows, totals } = buildTaxUseDaysSummary(scope);
@@ -99,7 +107,7 @@ test("linked annual escrow evidence replaces estimates and duplicate loan alloca
 });
 
 test("rounding is per property and line with an explicit source CSV reconciliation", () => {
-  const transactions = ["p","p","q"].map(propertyId => ({ propertyId, type: "Expense", category: "Repairs", amount: 1.005, date: "2026-05-01" }));
+  const transactions = ["p","p","q"].map(propertyId => ({ propertyId, type: "Expense", category: "Repairs", amount: 1.005, date: "2026-05-01", expenseTiming: { state: "paid", actualDate: "2026-05-01" } }));
   const summary = buildTaxSummary({ transactions, yearFilter: "2026" });
   assert.equal(summary.totalExpenses, 3.02);
   assert.match(buildTaxLineDetailsCsvRows(summary), /rounding,Display rounding only,p,,,-0.01/);
@@ -109,7 +117,7 @@ test("rounding is per property and line with an explicit source CSV reconciliati
 test("a payout only replaces its own property estimate", () => {
   const summary = buildTaxSummary({
     yearFilter: "2026",
-    transactions: [{ id: "t", type: "Expense", date: "2026-06-01", propertyId: "p", category: "Insurance", amount: 800 }],
+    transactions: [{ id: "t", type: "Expense", date: "2026-06-01", expenseTiming: { state: "paid", actualDate: "2026-06-01" }, propertyId: "p", category: "Insurance", amount: 800 }],
     escrowByProperty: ["p","q"].map(propertyId => ({ propertyId, insurance: { estimatedAmount: 123, estimatedFromEscrow: true, rentalUseApplied: true } })),
   });
   assert.deepEqual(summary.propertyAmounts.insurance, { p: 800, q: 123 });

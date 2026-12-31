@@ -1,3 +1,4 @@
+import { statementEvidence } from "../domain/paymentReview.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   bankImportIdFromExternalId,
@@ -332,6 +333,7 @@ export function useBankImportController({
         ...txn,
         reconciled: true,
         bankImportId: nextBankImportId,
+        bankStatementEvidence: txn.bankStatementEvidence || (txn.type === "Expense" && (!txn.bankImportId || txn.bankImportId === fitId) ? statementEvidence(row) : undefined),
       });
       appliedByRow[row.id] = txn.id;
     });
@@ -449,6 +451,7 @@ export function useBankImportController({
         receiptName: "",
         notes: `Imported from bank statement (${bankImportFileName || "file"}) line ${row.sourceLine}`,
         bankImportId: bankImportIdFromExternalId(row.externalId) || undefined,
+        bankStatementEvidence: txnType === "Expense" ? statementEvidence(row) : undefined,
         taxChecked: reviewRelevant ? false : true,
         reconciled: true,
         status: "active",

@@ -1,8 +1,9 @@
+import { expenseRecognition } from "../../domain/expenseTiming.js";
 import { buildTransactionReviewInbox } from "../transactions/transactionReview.js";
 
 export function buildTaxTransactionReviewInbox({ transactions = [], yearFilter, propertyFilter = "all", unitFilter = "all", ...context } = {}) {
   return buildTransactionReviewInbox(transactions.filter((transaction) =>
-    String(transaction.date || "").startsWith(String(yearFilter)) &&
+    String(expenseRecognition(transaction, context.todayIso, context.escrowDisbursements).date || transaction.date || "").startsWith(String(yearFilter)) &&
     (propertyFilter === "all" || transaction.propertyId === propertyFilter) &&
     (unitFilter === "all" || transaction.unit === unitFilter)
   ), context);

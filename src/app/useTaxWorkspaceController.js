@@ -1,3 +1,4 @@
+import { cashRows } from "../domain/expenseTiming.js";
 import { roundedMoney } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo, useState } from "react";
 import { allocateAmountToYearByServicePeriod, getRentalUsePctForDate } from "../domain/accounting.ts";
@@ -137,16 +138,7 @@ export function useTaxWorkspaceController({
     if (transaction.type !== "Expense" || transaction.capitalImprovement) return 0;
 
     const deductibleAmount = Number(effectiveTransactionDeductibleAmount(transaction) || 0);
-    if (transaction.category !== "Insurance") {
-      return deductibleAmount;
-    }
-
-    return allocateAmountToYearByServicePeriod({
-      amount: deductibleAmount,
-      year: yearFilter,
-      servicePeriodStart: transaction.servicePeriodStart,
-      servicePeriodEnd: transaction.servicePeriodEnd,
-    });
+    return deductibleAmount;
   };
 
   const clearTaxDayOverride = (scopeProperty, scopeUnit) => {
@@ -513,10 +505,11 @@ export function useTaxWorkspaceController({
     if (!valid) setTaxPrintUnit("all");
   }, [taxPrintProperty, taxPrintUnit, taxPrintUnitOptions, setTaxPrintUnit]);
 
+  const taxRows = useMemo(() => cashRows(activeTx, todayIso, escrowDisbursements), [activeTx, todayIso, escrowDisbursements]);
   const buildTaxSnapshot = (snapshotPropertyFilter, snapshotUnitFilter, options = {}) => {
     const includeLoanPayments = options.includeLoanPayments !== false;
     const includeSharedAssets = options.includeSharedAssets !== false;
-    const filteredTransactions = activeTx.filter(
+    const filteredTransactions = taxRows.filter(
       (transaction) =>
         transaction.date.startsWith(yearFilter) &&
         (snapshotPropertyFilter === "all" || transaction.propertyId === snapshotPropertyFilter) &&
@@ -608,7 +601,7 @@ export function useTaxWorkspaceController({
       unitFilter: snapshotUnitFilter,
       loans,
       loanPayments,
-      transactions: activeTx,
+      transactions: taxRows,
       escrowDisbursements,
       directTaxesAmount: grossSupport("Taxes") || calculatedTaxes,
       directInsuranceAmount: grossSupport("Insurance") || calculatedInsurance,
@@ -830,13 +823,13 @@ export function useTaxWorkspaceController({
     if (scopedEscrowLoans.length === 0) return [];
 
     const scopedDisbursements = escrowDisbursementRows.filter(entry => entry.date?.startsWith(`${yearFilter}-`));
-    const scopedTaxTransactions = activeTx.filter((transaction) => (
+    const scopedTaxTransactions = taxRows.filter((transaction) => (
       transaction.type === "Expense"
       && transaction.date.startsWith(yearFilter)
       && transaction.category === "Taxes"
       && (propertyFilter === "all" || transaction.propertyId === propertyFilter)
     ));
-    const scopedInsuranceTransactions = activeTx.filter((transaction) => (
+    const scopedInsuranceTransactions = taxRows.filter((transaction) => (
       transaction.type === "Expense"
       && transaction.date.startsWith(yearFilter)
       && transaction.category === "Insurance"
@@ -903,7 +896,7 @@ export function useTaxWorkspaceController({
     }
 
     return warnings;
-  }, [activeTx, escrowDisbursementRows, loanPayments, loans, propertyFilter, taxSnapshot.filedAmountOverrides, yearFilter]);
+  }, [taxRows, escrowDisbursementRows, loanPayments, loans, propertyFilter, taxSnapshot.filedAmountOverrides, yearFilter]);
 
   const taxScheduleBreakdown = useMemo(
     () => taxSnapshot.schedule.map((line) => ({ ...line, sourceNote: scheduleLineSourceNote(line.source) })),

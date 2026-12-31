@@ -55,6 +55,14 @@ test("year-end-only non-mortgage review does not promise a Form 1098", () => {
   assert.doesNotMatch(result.awaitingDocuments[0].helper, /1098/);
 });
 
+test("manually recorded payment does not supply independent evidence", () => {
+  const source = { id: "bill", type: "Expense", reconciled: true, taxChecked: true, expenseTiming: { state: "paid", actualDate: "2026-01-01" } };
+  const count = (row: any) => buildYearEndChecklist({ taxReportingSummary: { details: { utilities: [{ sourceType: "transaction", source: row }] } } }).paymentCount;
+  assert.equal(count(source), 1);
+  assert.equal(count({ ...source, bankImportId: "match" }), 0);
+  assert.equal(count({ ...source, sourceConfirmation: { status: "completed" } }), 0);
+});
+
 test("empty scopes show no fabricated work or automatic sign-off", () => {
   assert.deepEqual(buildYearEndChecklist(), { overlap: 0, uniqueCount: 0, paymentPending: [], receiptPending: [], resolveNow: [], awaitingDocuments: [], beforeYearEnd: false, paymentCount: 0, receiptCount: 0 });
 });

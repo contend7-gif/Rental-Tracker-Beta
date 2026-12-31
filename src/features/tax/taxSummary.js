@@ -1,3 +1,4 @@
+import { cashRows, timingReview } from "../../domain/expenseTiming.js";
 import { buildTenantLedgerSummary } from "../../domain/tenantLedger.ts";
 import { escrowEvidence } from "../../domain/escrowEvidence.js";
 import { loanIdsMatch } from "../../domain/loans.ts";
@@ -123,7 +124,7 @@ function createDetail({ lineKey, sourceType, source, description, propertyId, un
     documentCount,
     reviewStatus,
     actionTarget,
-    source,
+    source: source?.ledgerSource || source,
   };
 }
 
@@ -396,6 +397,9 @@ export function getTaxCenterReadinessLabel(taxReadinessSummary = {}) {
 }
 
 export function buildTaxLineDetails(args = {}) {
+  if (args.expenseBasis !== "ledger") {
+    args = { ...args, transactions: cashRows(args.transactions || [], args.todayIso, args.escrowDisbursements) };
+  }
   const {
     transactions = [],
     loanPayments = [],
@@ -437,7 +441,7 @@ export function buildTaxLineDetails(args = {}) {
 
       if (transaction.type !== "Expense" || transaction.capitalImprovement) return;
       const lineKey = expenseLineForTransaction(transaction);
-      const deductibleAmount = effectiveTransactionDeductibleAmount?.(transaction) ?? transaction.deductibleAmount ?? transaction.amount;
+      const deductibleAmount = effectiveTransactionDeductibleAmount?.(transaction.ledgerSource || transaction) ?? transaction.deductibleAmount ?? transaction.amount;
       details[lineKey].push(createDetail({
         lineKey,
         sourceType: "transaction",
@@ -644,7 +648,18 @@ export function buildTaxSummary(args = {}) {
   };
   const overrideNotes = args.filedAmounts?.overrideNotes || {};
 
-  const doubleCountingWarnings = getTaxDoubleCountingWarnings(args);
+  const timing = args.expenseBasis === "ledger" ? null : timingReview(args.transactions || [], args);
+  const doubleCountingWarnings = getTaxDoubleCountingWarnings(timing ? {
+    ...args, transactions: cashRows(args.transactions || [], args.todayIso, args.escrowDisbursements),
+  } : args);
+  for (const item of timing?.items || []) {
+    if (!item.pending) continue;
+    doubleCountingWarnings.push({
+      key: "expense_timing", label: "Verify payment dates before filing", sourceId: item.id, targetView: "ledger",
+      recordLabel: [item.bill, item.label, item.statement && "Statement " + item.statement, item.scheduled && "Scheduled " + item.scheduled].filter(Boolean).join(" | "),
+      helperText: item.reason + ". Excluded from cash-basis expenses until resolved.",
+    });
+  }
   const ready = args.taxReadinessSummary?.status === "ready" && !doubleCountingWarnings.length;
   return {
     readiness: getTaxCenterReadinessLabel(ready ? args.taxReadinessSummary : {}),
@@ -657,6 +672,7 @@ export function buildTaxSummary(args = {}) {
     netRentalIncomeLoss: Math.round((totalIncome - totalExpenses) * 100) / 100,
     filedDifferences: compareFiledAmounts(computed, args.filedAmounts || {}),
     computedFiledRows: buildComputedFiledRows(computed, args.filedAmounts || {}, overrideNotes),
+    timing,
     doubleCountingWarnings,
     status: ready ? "reviewed" : "preliminary",
   };

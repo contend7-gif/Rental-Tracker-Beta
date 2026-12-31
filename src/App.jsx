@@ -219,7 +219,7 @@ function AppContent() {
     setOwnerStatementNoteMode,
     setTaxCarryoverByScope,
     setTaxDayOverrides,
-    setTaxFiledAmountOverrides,
+    setTaxFiledAmountOverrides, taxVersions, setTaxVersions,
     setTaxPrintDialogOpen,
     setTaxPrintUnit,
     setTaxReviewCollapsed,
@@ -564,7 +564,7 @@ function AppContent() {
     escrowDisbursements,
     taxCarryoverByScope,
     taxDayOverrides,
-    taxFiledAmountOverrides,
+    taxFiledAmountOverrides, taxVersions,
     tenantLedgerEntries,
     transactions,
     units,
@@ -1115,7 +1115,7 @@ function AppContent() {
     handleMarkSelectedTxnTaxReviewed,
     handleToggleSelectedTxnReconciled,
     handleToggleSelectedTxnTaxChecked,
-    handleUseSelectedTxnDateAsServicePeriod,
+    saveSelectedTiming, handleUseSelectedTxnDateAsServicePeriod,
     handleVoidSelectedTxn,
     onTransactionInlineAttachmentChange,
     openTransaction,
@@ -1249,7 +1249,7 @@ function AppContent() {
     yearScopedTransactions,
     copyTaxReviewNotes,
   } = useTaxOverviewModel({
-    activeTx,
+    activeTx, escrowDisbursements,
     adjustedAssetDepreciationForYear,
     appSettings,
     assets,
@@ -1833,7 +1833,7 @@ function AppContent() {
     taxPacketSummary,
     taxReportingSummary,
   } = useTaxPacketReportingController({
-    activeTx,
+    activeTx, todayIso,
     escrowDisbursements,
     adjustedAssetDepreciationForYear,
     assets,
@@ -2433,6 +2433,15 @@ function AppContent() {
     taxPacketSummary,
     taxReadinessSummary,
     taxReportingSummary,
+    paymentReview: {
+      bankRows: bankImportRows, escrowDisbursements, taxVersions,
+      saveVersion: version => {
+        if (!requirePermission("create_edit_records", "This access profile cannot save tax snapshots.")) return false;
+        setTaxVersions(previous => [version, ...previous]);
+        addAuditEntry({ action: "create", category: "workflow", summary: "Saved tax comparison snapshot.", details: version.scope });
+        return true;
+      },
+    },
     taxReviewCpaNotes,
     taxReviewOpenCount,
     taxReviewSections,
@@ -2484,6 +2493,8 @@ function AppContent() {
   };
 
   const appDialogProps = {
+    bankImportRows,
+    escrowDisbursements,
     effectiveTransactionRentalUsePct, effectiveTransactionDeductibleAmount,
     leaseInitialSection,
     tenantLedgerEntries,
@@ -2569,7 +2580,7 @@ function AppContent() {
     handleMarkSelectedTxnTaxReviewed,
     handleToggleSelectedTxnReconciled,
     handleToggleSelectedTxnTaxChecked,
-    handleUseSelectedTxnDateAsServicePeriod,
+    saveSelectedTiming, handleUseSelectedTxnDateAsServicePeriod,
     handleVoidSelectedTxn,
     importReviewedBankRows,
     incomeCategoriesForForm,

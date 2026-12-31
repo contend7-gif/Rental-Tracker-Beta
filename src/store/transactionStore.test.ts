@@ -31,6 +31,24 @@ function update<T>(current: T[], updater: T[] | ((previous: T[]) => T[])) {
   return typeof updater === "function" ? updater(current) : updater;
 }
 
+test("timing-only save preserves review, allocation and related records while duplicate starts unconfirmed", () => {
+  const original = { ...baseTransaction, taxChecked: true, bankImportId: "bank", reconciled: true, workOrderId: "wo", ownerUsePctOverride: true };
+  let transactions: Transaction[] = [original];
+  const untouched = () => assert.fail("Timing must not write to linked records");
+  const actions = createTransactionActions({
+    getTransactions: () => transactions, getUsePeriods: () => [], getLeases: () => [], getUnits: () => [],
+    setTransactions: updater => { transactions = update(transactions, updater); },
+    setAssets: untouched, setDocuments: untouched, setWorkOrders: untouched, setTenantLedgerEntries: untouched, appendActivityLog: () => undefined,
+  });
+  const timing = { state: "paid" as const, actualDate: "2026-05-12" };
+  actions.updateExpenseTiming(original.id, timing, "ACH");
+  assert.deepEqual(transactions[0], { ...original, expenseTiming: timing, paymentMethod: "ACH" });
+  actions.duplicateTransaction(transactions[0]);
+  assert.equal(transactions[0].expenseTiming, undefined);
+  assert.equal(transactions[0].bankImportId, undefined);
+  assert.equal(transactions[0].taxChecked, false);
+});
+
 test("capitalizing a transaction creates one linked asset and ordinary edits preserve its basis", () => {
   const legacyTransaction = { ...baseTransaction, id: "legacy-improvement", capitalImprovement: true };
   let transactions = [baseTransaction, legacyTransaction];

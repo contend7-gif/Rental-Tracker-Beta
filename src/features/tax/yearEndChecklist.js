@@ -14,6 +14,7 @@ export function buildYearEndChecklist({ taxReportingSummary = {}, taxReadinessSu
   const cashExpenses = expenses.filter((row) => !isMileage(row));
   const paymentPending = cashExpenses.filter(({ source }) => {
     const evidence = paymentEvidence(source, todayIso);
+    if (source.expenseTiming) return !evidence.matched && !evidence.paid;
     return !source.reconciled || (evidence.scheduled && !evidence.paid && !evidence.matched) || source.sourceConfirmation?.status === "failed";
   });
   const receiptPending = cashExpenses.filter((row) => !row.documentCount && !row.source.receiptName && row.source.reviewOverrides?.missing_receipt !== "not_available");

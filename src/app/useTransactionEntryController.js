@@ -1,3 +1,4 @@
+import { timingError } from "../domain/expenseTiming.js";
 import { resolveMileageRate } from "../domain/mileageRates.ts";
 import { useEffect, useMemo, useState } from "react";
 import { confirmationSaveIssue } from "../domain/confirmationEntry.js";
@@ -161,6 +162,8 @@ export function useTransactionEntryController({
 
   const saveTransaction = async (keepOpen = false) => {
     if (!requirePermission("create_edit_records", "This access profile cannot save transactions.")) return false;
+    const timingIssue = timingError({ ...form, capitalImprovement: form.capitalImprovement === "Yes" });
+    if (timingIssue) { setNotice(timingIssue); return false; }
     const confirmationIssue = confirmationSaveIssue(form, transactions, editingTxnId, toLocalIsoDate());
     if (confirmationIssue) { setNotice(confirmationIssue); return false; }
     const amount = transactionAmount;
@@ -238,6 +241,7 @@ export function useTransactionEntryController({
     });
     const txn = {
       id: txId,
+      expenseTiming: form.type === "Expense" ? (form.expenseTiming || (editingTxnId ? undefined : { state: "unknown" })) : undefined,
       date: form.date,
       propertyId: form.propertyId,
       unit: form.unit,
@@ -260,7 +264,7 @@ export function useTransactionEntryController({
       vendor: form.vendor,
       receiptName,
       notes: form.notes,
-      taxChecked: txnTaxReviewRelevant ? form.taxChecked === "Yes" : true,
+      taxChecked: editingTxnId || txnTaxReviewRelevant ? form.taxChecked === "Yes" : true,
       reconciled: editingTxnId ? Boolean(form.reconciled) : false,
       invoiceRef: form.invoiceRef || "",
       invoiceAmount,
@@ -278,6 +282,7 @@ export function useTransactionEntryController({
       deMinimisReason,
       recurringTemplateId: editingTxnId ? form.recurringTemplateId : undefined,
       bankImportId: editingTxnId ? form.bankImportId : undefined,
+      bankStatementEvidence: editingTxnId ? form.bankStatementEvidence : undefined,
       workOrderId: form.type === "Expense" ? (form.workOrderId || undefined) : undefined,
       status: "active",
     };

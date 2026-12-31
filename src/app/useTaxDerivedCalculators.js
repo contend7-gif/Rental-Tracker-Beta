@@ -15,8 +15,9 @@ export function useTaxDerivedCalculators({
   units,
   usePeriods,
 }) {
-  const effectiveTransactionRentalUsePct = useCallback((txn) =>
-    (String(txn.servicePeriodStart || "").trim() && String(txn.servicePeriodEnd || "").trim() && String(txn.servicePeriodEnd || "") >= String(txn.servicePeriodStart || ""))
+  const effectiveTransactionRentalUsePct = useCallback((row) => {
+    const txn = row.ledgerSource || row;
+    return (String(txn.servicePeriodStart || "").trim() && String(txn.servicePeriodEnd || "").trim() && String(txn.servicePeriodEnd || "") >= String(txn.servicePeriodStart || ""))
       ? getRentalUsePctForRange({
           propertyId: txn.propertyId,
           unit: txn.unit,
@@ -37,7 +38,8 @@ export function useTaxDerivedCalculators({
           units,
           fallbackOwnerUsePct: Number(txn.ownerUsePct || 0),
           ownerUsePctOverride: Boolean(txn.ownerUsePctOverride),
-        }), [usePeriods, leases, units]);
+        });
+  }, [usePeriods, leases, units]);
 
   const effectiveTransactionDeductibleAmount = useCallback((txn) =>
     deductibleAmountForTransaction({

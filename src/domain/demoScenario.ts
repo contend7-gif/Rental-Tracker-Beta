@@ -130,7 +130,7 @@ export function createFullYearDemoScenario(): DemoScenarioState {
     ...rentTransactions,
     {
       id: "demo-utility-electric",
-      date: "2026-03-20",
+      date: "2026-03-20", expenseTiming: { state: "paid", actualDate: "2026-03-20" },
       propertyId: "demo-property-1",
       unit: "Shared",
       type: "Expense",
@@ -156,7 +156,7 @@ export function createFullYearDemoScenario(): DemoScenarioState {
     },
     {
       id: "demo-repair-expense",
-      date: "2026-04-12",
+      date: "2026-04-12", expenseTiming: { state: "paid", actualDate: "2026-04-12" },
       propertyId: "demo-property-1",
       unit: "Unit B",
       type: "Expense",

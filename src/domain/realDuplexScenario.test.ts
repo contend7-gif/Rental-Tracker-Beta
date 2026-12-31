@@ -85,7 +85,7 @@ function createRealDuplexScenario({ includeAsset = true, includeEscrowReview = t
     },
     {
       id: "utility-shared",
-      date: "2026-03-10",
+      date: "2026-03-10", expenseTiming: { state: "paid", actualDate: "2026-03-10" },
       propertyId: property.id,
       unit: "Shared",
       type: "Expense",
@@ -127,7 +127,7 @@ function createRealDuplexScenario({ includeAsset = true, includeEscrowReview = t
     },
     {
       id: "repair-sink",
-      date: "2026-05-05",
+      date: "2026-05-05", expenseTiming: { state: "paid", actualDate: "2026-05-05" },
       propertyId: property.id,
       unit: "Unit B",
       type: "Expense",

@@ -61,7 +61,7 @@ test("expense totals exclude capital improvements from current expenses", () => 
   const summary = buildTaxSummary({
     ...baseArgs,
     transactions: [
-      { id: "repair", date: "2026-02-01", propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 },
+      { id: "repair", date: "2026-02-01", expenseTiming: { state: "paid", actualDate: "2026-02-01" }, propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 },
       { id: "roof", date: "2026-03-01", propertyId: "property-1", unit: "Shared", type: "Expense", category: "Repairs", amount: 9000, capitalImprovement: true },
     ],
   });
@@ -107,7 +107,7 @@ test("shared expenses use existing deductible/rental-use helper behavior", () =>
     ...baseArgs,
     effectiveTransactionDeductibleAmount: () => 60,
     transactions: [
-      { id: "utility", date: "2026-02-01", propertyId: "property-1", unit: "Shared", type: "Expense", category: "Utilities", amount: 100 },
+      { id: "utility", date: "2026-02-01", expenseTiming: { state: "paid", actualDate: "2026-02-01" }, propertyId: "property-1", unit: "Shared", type: "Expense", category: "Utilities", amount: 100 },
     ],
   });
   assert.equal(summary.totals.utilities, 60);
@@ -321,7 +321,7 @@ test("ready tax packet has reviewed schedule state and no cleanup open items", (
 test("missing documents/support warnings appear in packet checklist", () => {
   const packet = buildTaxPacketSummary({
     ...baseArgs,
-    transactions: [{ id: "repair", date: "2026-02-01", propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 }],
+    transactions: [{ id: "repair", date: "2026-02-01", expenseTiming: { state: "paid", actualDate: "2026-02-01" }, propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 }],
     documents: [],
   });
   assert.equal(packet.documentChecklist.missingSupportCount, 1);
@@ -439,7 +439,7 @@ test("blank mortgage interest override keeps computed deductible interest", () =
 test("Schedule E detail CSV includes expected columns", () => {
   const summary = buildTaxSummary({
     ...baseArgs,
-    transactions: [{ id: "repair", date: "2026-02-01", propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 }],
+    transactions: [{ id: "repair", date: "2026-02-01", expenseTiming: { state: "paid", actualDate: "2026-02-01" }, propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200 }],
   });
   const csv = buildTaxLineDetailsCsvRows(summary);
   assert.match(csv.split("\n")[0], /Tax line,Date,Source type,Description/);
@@ -469,7 +469,7 @@ test("detail CSV includes loan override and depreciation rows", () => {
 test("tax packet helper excludes sensitive note fields", () => {
   const packet = buildTaxPacketSummary({
     ...baseArgs,
-    transactions: [{ id: "repair", date: "2026-02-01", propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200, privateNotes: "do not export" }],
+    transactions: [{ id: "repair", date: "2026-02-01", expenseTiming: { state: "paid", actualDate: "2026-02-01" }, propertyId: "property-1", unit: "A", type: "Expense", category: "Repairs", amount: 200, privateNotes: "do not export" }],
   });
   assert.equal(JSON.stringify(packet).includes("do not export"), false);
 });

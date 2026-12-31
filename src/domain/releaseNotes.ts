@@ -8,6 +8,18 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.19",
+    releaseDate: "2026-12-30",
+    title: "Cash-basis expense timing and tax snapshots",
+    summary: "Review payment dates before filing. Ordinary expenses with unknown payment timing are excluded from recalculated totals until resolved.",
+    changes: [
+      "Separate bill dates, service periods, scheduled payments and actual payments. Use merchant charge dates for credit cards and record repayments as transfers.",
+      "Compare ledger and payment years in Tax Center. Review older expenses and preview eligible bank dates before confirming each payment.",
+      "Save named snapshots of calculations and entered filed amounts to see later changes. Previous records and tax review decisions are retained.",
+      "Unresolved payment dates block IRS form data export. Planning worksheets identify outstanding reviews.",
+    ],
+  },
+  {
     version: "1.11.18",
     releaseDate: "2026-12-29",
     title: "Year-end review and rent reporting",

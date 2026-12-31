@@ -49,15 +49,20 @@ export function transactionPostingStatusLabel(transaction, todayIso = "") {
 
 export function paymentEvidence(transaction = {}, todayIso = "") {
   const confirmation = transaction.sourceConfirmation?.status;
-  const scheduled = /\b(?:scheduled|auto\s*pay pending|payment pending)\b/i.test(
+  const timing = transaction.expenseTiming;
+  const scheduled = timing?.state === "scheduled" || /\b(?:scheduled|auto\s*pay pending|payment pending)\b/i.test(
     [transaction.description, transaction.notes, transaction.sourceConfirmation?.text].join(" ")) ||
     (todayIso && transaction.date > todayIso && Boolean(transaction.recurringTemplateId || transaction.tenantLedgerEntryId));
   const matched = Boolean(transaction.bankImportId && transaction.reconciled);
   const paid = confirmation === "completed";
-  const payment = confirmation === "failed" ? "Failed" : paid ? "Paid per confirmation" :
+  const payment = timing?.state === "paid" ? "Recorded paid" :
+    timing?.state === "unknown" ? "Payment state unknown" :
+    timing?.state === "unpaid" ? "Unpaid" : timing?.state === "failed" ? "Failed or reversed" :
+    timing?.state === "processing" ? "Processing" : timing?.state === "scheduled" ? "Scheduled only" :
+    confirmation === "failed" ? "Failed" : paid ? "Paid per confirmation" :
     matched ? "Payment evidenced by bank match" : scheduled ? "Scheduled only" :
     confirmation === "initiated" ? "Initiated only" : "Payment unverified";
-  return { payment, matched, paid, scheduled: Boolean(scheduled), taxReviewed: Boolean(transaction.taxChecked) };
+  return { payment, matched, paid, scheduled: timing ? timing.state === "scheduled" : Boolean(scheduled), taxReviewed: Boolean(transaction.taxChecked) };
 }
 
 export function transactionAllocation(transaction, rentalUse, deductible) {

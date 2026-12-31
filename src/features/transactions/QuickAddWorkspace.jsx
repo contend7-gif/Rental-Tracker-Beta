@@ -1,3 +1,4 @@
+import { ExpenseTimingFields } from "./ExpenseTimingFields.jsx";
 import { standardMileageRate, mileageRateHint } from "../../domain/mileageRates.ts";
 import { rentalAmountSplit } from "../../domain/rentalAmountSplit.ts";
 import { DraftRecoveryControls, useTransactionDraftGuard } from "../shared/DraftRecovery.jsx";
@@ -516,7 +517,7 @@ export function QuickAddWorkspace({
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,.85fr)]">
           <TransactionSection title="1. Essential details">
             <div className="grid gap-3 md:grid-cols-2">
-              {field("Date", <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />, getSuggestedFieldOptions("date", "Date"))}
+              {field(form.type === "Expense" ? (editingTxnId && (!form.expenseTiming || form.expenseTiming.originalDateUnclassified) ? "Original ledger date" : "Bill / purchase date") : "Date", <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />, getSuggestedFieldOptions("date", "Date"))}
               {field(
                 "Type",
                 <Select value={form.type} onValueChange={(v) => {
@@ -613,6 +614,9 @@ export function QuickAddWorkspace({
                 {field("Description / memo", <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />, getSuggestedFieldOptions("description", "Description"))}
               </div>
             </div>
+            {form.type === "Expense" && form.capitalImprovement !== "Yes" && !(showMileageControls && Number(form.mileageMiles) > 0) &&
+              <ExpenseTimingFields form={form} setForm={setForm} todayIso={todayIso} editing={Boolean(editingTxnId)} markEdited={() => guard.markEdited()} transferCategory={categories.Transfer?.[0]} />}
+            {form.type === "Transfer" && <p className="mt-2 text-xs">Transfers, including credit card repayments, do not create a Schedule E expense.</p>}
             <PaymentEvidenceFields form={form} setForm={setForm} editingTxnId={editingTxnId} transactions={transactions} appSettings={appSettings} setSetting={setSetting} requirePermission={requirePermission} openTransaction={openTransaction} markEdited={guard.markEdited} currency={currency} />
             {confirmationIssue && <p role="status" className="mt-2 text-xs text-amber-800">{confirmationIssue}</p>}
             {isRentPayment && rentLeaseForPayment ? (

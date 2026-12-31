@@ -50,6 +50,16 @@ export function createTransactionActions({
   appendActivityLog: AppendActivityLog;
 }) {
   return {
+    updateExpenseTiming(id: string, expenseTiming: NonNullable<Transaction["expenseTiming"]>, paymentMethod: string) {
+      const current = getTransactions().find(row => row.id === id);
+      if (!current || current.type !== "Expense") return;
+      setTransactions(previous => previous.map(row => row.id === id ? { ...row, expenseTiming, paymentMethod } : row));
+      appendActivityLog({
+        action: "update", entityType: "transaction", entityId: id, propertyId: current.propertyId, unit: current.unit,
+        summary: "Expense payment timing updated.",
+        details: [current.expenseTiming?.actualDate || "Unconfirmed", expenseTiming.state, expenseTiming.actualDate].filter(Boolean).join(" / "),
+      });
+    },
     addOrUpdateTransaction(transaction: Transaction, assetPayload?: AssetPayload) {
       const normalizedTransaction = normalizeTransaction(transaction);
       const priorTransaction = getTransactions().find((existing) => existing.id === normalizedTransaction.id);
@@ -197,6 +207,9 @@ export function createTransactionActions({
         id: `t${Date.now()}`,
         description: `${transaction.description} (copy)`,
         sourceConfirmation: undefined,
+          expenseTiming: undefined,
+          bankImportId: undefined,
+          bankStatementEvidence: undefined,
         taxChecked: false,
         reconciled: false,
         recurringTemplateId: undefined,

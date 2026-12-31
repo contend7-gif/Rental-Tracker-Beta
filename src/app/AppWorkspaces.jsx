@@ -805,6 +805,7 @@ export function AppWorkspaces(props) {
             const lease = props.leases.find(item => item.id === record.leaseId);
             if (lease) props.openLease(lease, "payments", record.sourceId);
           }}
+          paymentReview={props.paymentReview}
           reviewTransactions={props.activeTx || props.transactions || []}
         />
       )}

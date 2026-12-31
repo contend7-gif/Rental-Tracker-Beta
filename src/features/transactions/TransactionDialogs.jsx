@@ -1,3 +1,5 @@
+import { TimingReviewEditor } from "./ExpenseTimingFields.jsx";
+import { expenseRecognition, ordinaryExpense, isCard } from "../../domain/expenseTiming.js";
 import { paymentEvidence, transactionAllocation } from "./transactionPresentation.js";
 import { useEffect, useState } from "react";
 import { FileEmptyState, RecordDetailPanel, RecordFilePreview } from "../shared/RecordDetailPanel.jsx";
@@ -169,7 +171,7 @@ export function TransactionDetailsDialog({
   handleMarkSelectedTxnRepair,
   handleToggleSelectedTxnReconciled,
   handleToggleSelectedTxnTaxChecked,
-  handleUseSelectedTxnDateAsServicePeriod,
+  saveSelectedTiming, handleUseSelectedTxnDateAsServicePeriod,
   handleVoidSelectedTxn,
   isTaxReviewRelevantTransaction,
   onTransactionInlineAttachmentChange,
@@ -182,7 +184,7 @@ export function TransactionDetailsDialog({
   openRelatedLease,
   parentLeaseId,
   selectedTxn,
-  rentalUse, deductible, todayIso,
+  rentalUse, deductible, todayIso, escrowDisbursements, bankImportRows,
   selectedTxnReview,
   selectedTxnReviewFocusKey,
   selectedTxnLinkedWorkOrder,
@@ -215,6 +217,7 @@ export function TransactionDetailsDialog({
   const selectedTxnCategoryLabel = selectedTxn ? transactionCategoryStatusLabel(selectedTxn) : "";
   const selectedTxnScheduleLabel = selectedTxn ? transactionScheduleLabel(selectedTxn) : "";
   const allocation = selectedTxn?.type === "Expense" ? transactionAllocation(selectedTxn, rentalUse, deductible) : null;
+  const timing = selectedTxn && ordinaryExpense(selectedTxn) ? expenseRecognition(selectedTxn, todayIso, escrowDisbursements) : null;
   const evidence = paymentEvidence(selectedTxn || {}, todayIso);
   const selectedTxnStatusCards = selectedTxn
     ? [
@@ -296,8 +299,14 @@ export function TransactionDetailsDialog({
               <dl className="my-2 grid gap-2 sm:grid-cols-3 tabular-nums">
                 <div><dt>Rental {allocation.rentalPct}%</dt><dd>{currency(allocation.rentalAmount)}</dd></div>
                 <div><dt>Owner {allocation.ownerPct}%</dt><dd>{currency(allocation.ownerAmount)}</dd></div>
-                <div><dt>Deductible</dt><dd>{allocation.deductibleAmount == null ? "Check allocation" : currency(allocation.deductibleAmount)}</dd></div>
+                <div><dt>{timing && !timing.date ? "Potential deduction" : "Deductible"}</dt><dd>{allocation.deductibleAmount == null ? "Check allocation" : currency(allocation.deductibleAmount)}</dd></div>
               </dl>
+              {timing && <div className="mb-2 rounded border bg-white p-2 text-xs">
+                <div>{selectedTxn.expenseTiming && !selectedTxn.expenseTiming.originalDateUnclassified ? "Bill / purchase" : "Original ledger date"}: {selectedTxn.date} · Scheduled: {selectedTxn.expenseTiming?.scheduledDate || "Not recorded"}</div>
+                <div>{isCard(selectedTxn) ? "Merchant charge" : "Actual payment"}: {timing.date || "Unconfirmed"} · {timing.date ? "Cash-basis year " + timing.date.slice(0, 4) : "Excluded from ordinary cash expenses"}</div>
+                <div>{timing.reason} · Evidence: {selectedTxn.sourceConfirmation?.status || "No payment confirmation recorded"}</div>
+                {saveSelectedTiming && <TimingReviewEditor bankRows={bankImportRows} key={selectedTxn.id} txn={selectedTxn} todayIso={todayIso} save={saveSelectedTiming} />}
+              </div>}
               <p>{evidence.payment} · {evidence.matched ? "Bank matched" : "No bank match"} · {evidence.taxReviewed ? "Tax reviewed" : "Tax review open"}</p>
               {evidence.scheduled && <p className="mt-1 text-xs text-amber-800">A scheduled autopay alone does not verify payment. Check the actual payment date and reporting year.</p>}
             </section>}

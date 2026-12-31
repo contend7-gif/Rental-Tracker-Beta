@@ -125,7 +125,15 @@ export type Unit = {
   status: "Rental" | "Owner-Occupied" | "Vacant";
 };
 
+export type ExpenseTiming = {
+  state: "unknown" | "unpaid" | "scheduled" | "processing" | "paid" | "failed";
+  scheduledDate?: string;
+  actualDate?: string;
+  originalDateUnclassified?: boolean;
+};
+
 export type Transaction = {
+  expenseTiming?: ExpenseTiming;
   id: string;
   date: string;
   propertyId: string;
@@ -173,6 +181,7 @@ export type Transaction = {
   };
   recurringTemplateId?: string;
   bankImportId?: string;
+  bankStatementEvidence?: { date: string; amount: number; description: string };
   workOrderId?: string;
   tenantLedgerEntryId?: string;
   status: "active" | "voided";

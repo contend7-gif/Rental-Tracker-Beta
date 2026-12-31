@@ -1,3 +1,4 @@
+import { timingError } from "../domain/expenseTiming.js";
 import { useMemo, useState } from "react";
 
 export function useTransactionWorkflowController({
@@ -105,7 +106,7 @@ export function useTransactionWorkflowController({
       setEditReturnView(sourceView);
     }
     setSelectedTxnReviewFocusKey(reviewFocusKey || "");
-    setSelectedTxn(txn);
+    setSelectedTxn(txn.ledgerSource || txn);
   };
 
   const onTransactionInlineAttachmentChange = async (event) => {
@@ -170,6 +171,18 @@ export function useTransactionWorkflowController({
   const handleMarkSelectedTxnTaxReviewed = () => {
     if (!selectedTxn) return;
     quickUpdateSelectedTxn({ taxChecked: true }, "Transaction marked reviewed for tax.");
+  };
+
+  const saveSelectedTiming = (expenseTiming, paymentMethod) => {
+    if (!requirePermission("create_edit_records", "Editing is restricted.")) return;
+    const current = transactionById[selectedTxn?.id];
+    if (!current) return;
+    const next = { ...current, expenseTiming, paymentMethod };
+    const error = timingError(next);
+    if (error) return setNotice(error);
+    actions.updateExpenseTiming(current.id, expenseTiming, paymentMethod);
+    setSelectedTxn(next);
+    setNotice("Payment timing saved. Check any affected tax years. Tax review and allocation unchanged.");
   };
 
   const handleUseSelectedTxnDateAsServicePeriod = () => {
@@ -252,7 +265,7 @@ export function useTransactionWorkflowController({
     handleEditSelectedTxn,
     handleToggleSelectedTxnReconciled,
     handleToggleSelectedTxnTaxChecked,
-    handleUseSelectedTxnDateAsServicePeriod,
+    saveSelectedTiming, handleUseSelectedTxnDateAsServicePeriod,
     handleVoidSelectedTxn,
     onTransactionInlineAttachmentChange,
     openTransaction,

@@ -1,3 +1,4 @@
+import { cashRows } from "../domain/expenseTiming.js";
 import { incomeLineForTransaction } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo } from "react";
 import { buildDashboardFiltersSummary, buildTrendDescriptor } from "../store/dashboardContext.ts";
@@ -17,6 +18,7 @@ export function postedIncomeTotals(rows) {
 
 export function useTaxOverviewModel({
   activeTx,
+  escrowDisbursements,
   adjustedAssetDepreciationForYear,
   appSettings,
   assets,
@@ -39,9 +41,10 @@ export function useTaxOverviewModel({
   yearFilter,
   loanPayments,
 }) {
+  const taxRows = useMemo(() => cashRows(activeTx, todayIso, escrowDisbursements), [activeTx, todayIso, escrowDisbursements]);
   const yearScopedTransactions = useMemo(
-    () => activeTx.filter((t) => t.date.startsWith(yearFilter) && (propertyFilter === "all" || t.propertyId === propertyFilter) && (unitFilter === "all" || t.unit === unitFilter)),
-    [activeTx, yearFilter, propertyFilter, unitFilter],
+    () => taxRows.filter((t) => t.date.startsWith(yearFilter) && (propertyFilter === "all" || t.propertyId === propertyFilter) && (unitFilter === "all" || t.unit === unitFilter)),
+    [taxRows, yearFilter, propertyFilter, unitFilter],
   );
 
   const yearScopedLoanPayments = useMemo(
@@ -85,8 +88,8 @@ export function useTaxOverviewModel({
       return true;
     };
 
-    const currentYearTx = activeTx.filter((txn) => inPeriod(txn, selectedYear));
-    const priorYearTx = activeTx.filter((txn) => inPeriod(txn, selectedYear - 1));
+    const currentYearTx = taxRows.filter((txn) => inPeriod(txn, selectedYear));
+    const priorYearTx = taxRows.filter((txn) => inPeriod(txn, selectedYear - 1));
 
     const postedIncome = postedIncomeTotals(currentYearTx);
     return {
@@ -96,7 +99,7 @@ export function useTaxOverviewModel({
       currentDeductibleExpenses: currentYearTx.filter((txn) => txn.type === "Expense" && !txn.capitalImprovement).reduce((sum, txn) => sum + effectiveTransactionDeductibleAmount(txn), 0),
       priorDeductibleExpenses: priorYearTx.filter((txn) => txn.type === "Expense" && !txn.capitalImprovement).reduce((sum, txn) => sum + effectiveTransactionDeductibleAmount(txn), 0),
     };
-  }, [activeTx, propertyFilter, unitFilter, yearFilter, todayIso, effectiveTransactionDeductibleAmount]);
+  }, [taxRows, propertyFilter, unitFilter, yearFilter, todayIso, effectiveTransactionDeductibleAmount]);
 
   const grossRentTrend = useMemo(
     () => buildTrendDescriptor(trendComparisons.currentGrossRent, trendComparisons.priorGrossRent, true),

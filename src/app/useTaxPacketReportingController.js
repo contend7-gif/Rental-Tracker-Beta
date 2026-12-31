@@ -42,7 +42,7 @@ export function buildScheduleEPropertyWorksheet({ properties = [], propertyFilte
 }
 
 export function useTaxPacketReportingController({
-  activeTx,
+  activeTx, todayIso,
   escrowDisbursements,
   adjustedAssetDepreciationForYear,
   assets,
@@ -74,7 +74,7 @@ export function useTaxPacketReportingController({
   yearFilter,
 }) {
   const taxReportingArgs = useMemo(() => ({
-    transactions: activeTx,
+    transactions: activeTx, todayIso,
     escrowDisbursements,
     loanPayments,
     loans,
@@ -92,10 +92,18 @@ export function useTaxPacketReportingController({
     effectiveLoanPaymentDeductibleInterest,
     effectiveLoanPaymentRentalUsePct,
     assetDepreciationForYear: (asset, year) => adjustedAssetDepreciationForYear({ asset, year, usePeriods, leases, units }),
-  }), [activeTx, escrowDisbursements, loanPayments, loans, assets, documents, tenantLedgerEntries, yearFilter, propertyFilter, taxReadinessSummary, taxFiledAmountOverrides, taxSnapshot?.filedAmountOverrides, taxSnapshot?.escrowByProperty, usePeriods, leases, units, adjustedAssetDepreciationForYear, effectiveLoanPaymentDeductibleInterest, effectiveLoanPaymentRentalUsePct, effectiveTransactionDeductibleAmount]);
+  }), [activeTx, todayIso, escrowDisbursements, loanPayments, loans, assets, documents, tenantLedgerEntries, yearFilter, propertyFilter, taxReadinessSummary, taxFiledAmountOverrides, taxSnapshot?.filedAmountOverrides, taxSnapshot?.escrowByProperty, usePeriods, leases, units, adjustedAssetDepreciationForYear, effectiveLoanPaymentDeductibleInterest, effectiveLoanPaymentRentalUsePct, effectiveTransactionDeductibleAmount]);
 
   const taxReportingSummary = useMemo(
-    () => buildTaxSummary(taxReportingArgs),
+    () => {
+      const summary = buildTaxSummary(taxReportingArgs);
+      if (summary.timing?.items.length) {
+        const ledger = buildTaxSummary({ ...taxReportingArgs, expenseBasis: "ledger" });
+        summary.timing.comparison = summary.lineDefs.filter(line => ledger.totals[line.key] !== summary.totals[line.key])
+          .map(line => ({ label: line.label, before: ledger.totals[line.key], after: summary.totals[line.key] }));
+      }
+      return summary;
+    },
     [taxReportingArgs],
   );
 
@@ -104,6 +112,7 @@ export function useTaxPacketReportingController({
     [taxReportingArgs],
   );
 
+  const timingNote = "Ordinary expenses use completed payment or merchant charge dates. Unresolved payment dates excluded: " + (taxReportingSummary.timing?.pending || 0) + ".";
   const counts = readinessCounts({ taxPacketSummary, taxReadinessSummary, taxReportingSummary });
   const exportTaxDetailCsv = () => {
     const csv = buildTaxLineDetailsCsvRows(taxReportingSummary);
@@ -147,6 +156,7 @@ export function useTaxPacketReportingController({
         sourceRowCount,
         documentCount: Number(taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0),
         notes: [
+          timingNote,
           "Escrow deposits are not automatically deducted as taxes or insurance.",
           "Use Review Center to clear open source-record checks before filing.",
         ],
@@ -158,7 +168,7 @@ export function useTaxPacketReportingController({
 
   const exportScheduleEFormFdf = () => {
     // FDF has no place to carry the estimate warning shown on the worksheet.
-    if (scheduleEPropertyWorksheet.columns.some(column => column.provisional)) return;
+    if (taxReportingSummary.timing?.pending || scheduleEPropertyWorksheet.columns.some(column => column.provisional)) return;
     const fdf = scheduleEFormFdf({
       propertyWorksheet: {
         columns: scheduleEPropertyWorksheet.columns.slice(0, 3),
@@ -224,7 +234,7 @@ export function useTaxPacketReportingController({
           <div class="cover">
             <h1>Filled Schedule E Worksheet</h1>
             <div class="muted">${escapeHtml(formatPropertyLabel(propertyFilter))} | ${escapeHtml(formatUnitLabel("all"))} | Generated from Rental Tracker</div>
-            <p class="muted">Planning worksheet. Verify line 2 by dwelling and reconcile provisional amounts before filing. The IRS form page has A-C columns; additional properties are shown on continuation pages.</p>
+            <p class="muted">Planning worksheet. ${escapeHtml(timingNote)} Verify line 2 by dwelling and reconcile provisional amounts before filing. The IRS form page has A-C columns; additional properties are shown on continuation pages.</p>
           </div>
           ${pageHtml || "<p>No Schedule E property rows are available for this scope.</p>"}
         </body>
@@ -283,7 +293,7 @@ export function useTaxPacketReportingController({
           <h2>Document checklist</h2>
           <p>Linked documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.linkedDocumentCount || 0)} | Loan documents: ${escapeHtml(taxPacketSummary?.documentChecklist?.loanDocumentCount || 0)} | Missing support: ${escapeHtml(counts.supportWarnings)}</p>
           <ul>${missingSupport || "<li>No missing support rows in this scope.</li>"}</ul>
-          <h2>Open items</h2><p>Packet groups and filed notes: ${counts.blockingIssues}. Source review items: ${counts.sourceWarnings}. Support rows may overlap these checks.</p>
+          <h2>Open items</h2><p>${escapeHtml(timingNote)}</p><p>Packet groups and filed notes: ${counts.blockingIssues}. Source review items: ${counts.sourceWarnings}. Support rows may overlap these checks.</p>
           <ul>${openItems || "<li>No open readiness items in this scope.</li>"}</ul>
         </body>
       </html>`;

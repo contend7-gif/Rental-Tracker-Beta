@@ -1,3 +1,4 @@
+import { PaymentReview } from "./PaymentReview.jsx";
 import { WorkspaceModeNav } from "../shared/WorkspaceModeNav.jsx";
 import React, { useState } from "react";
 import { Badge } from "../../components/ui/badge";
@@ -276,7 +277,7 @@ export function TaxWorkspace({
   loanReviewInbox,
   todayIso,
   navigateWithDashboardContext,
-  openTransaction, openPosting, reviewTransactions = [],
+  openTransaction, openPosting, reviewTransactions = [], paymentReview,
   ownerCommunicationCollapsed,
   ownerMonthlyRows,
   ownerMonthlyTotals,
@@ -350,13 +351,14 @@ export function TaxWorkspace({
   const taxLineDefs = taxReportingSummary?.lineDefs || [];
   const scheduleLineDefs = showZeroScheduleLines ? taxLineDefs : taxLineDefs.filter((line) => money(taxReportingSummary?.totals?.[line.key] || 0) !== 0);
   const scheduleEPropertyWorksheet = taxReportingSummary?.worksheet || { columns: [], rows: [] };
-  const hasEstimates = scheduleEPropertyWorksheet.columns.some(column => column.provisional);
+  const timing = taxReportingSummary?.timing;
+  const hasEstimates = Boolean(timing?.pending) || scheduleEPropertyWorksheet.columns.some(column => column.provisional);
   const scheduleEWorksheetPageGroups = scheduleEWorksheetPages(scheduleEPropertyWorksheet, 3);
   const renderBlockerLinks = (item) => {
     const records = item.key === "transactions" ? item.records : item.entries;
     const links = (records || []).map(record => {
       if (!record.sourceId) return null;
-      const txn = item.key === "transactions" && reviewTransactions.find(row => row.id === record.sourceId);
+      const txn = ["transactions", "expense_timing"].includes(item.key) && reviewTransactions.find(row => row.id === record.sourceId);
       const loan = record.targetView === "loans" && visibleLoans.find(row => row.id === record.sourceId);
       if (!txn && !loan && !record.leaseId) return null;
       const open = () => {
@@ -461,6 +463,24 @@ export function TaxWorkspace({
   return (
     <Card className="overflow-hidden shadow-none">
       <CardContent className="space-y-4 !p-4">
+        {timing && <section aria-label="Cash-basis expense timing" className="rounded-xl border bg-slate-50 p-3 text-sm">
+          <div className="flex flex-wrap justify-between gap-2"><strong>Cash-basis expense timing</strong><span>{timing.pending} payment {timing.pending === 1 ? "date" : "dates"} to review</span></div>
+          <p className="mt-1 text-xs">Ordinary expense allocations by payment or merchant charge date <strong>{currency(timing.cash)}</strong>. By original ledger date <strong>{currency(timing.ledger)}</strong>. This comparison excludes mileage, capital assets and separate loan calculations. Filed amounts remain separate.</p>
+          {timing.items.length > 0 && <details className="mt-2"><summary className="cursor-pointer font-medium text-blue-800">Review excluded and cross-year bills ({timing.items.length})</summary>
+            <p className="my-2 text-xs">Check historical dates against evidence. A scheduled payment alone is excluded. Open a bill to review it before editing.</p>
+            {timing.comparison?.map(line => <p key={line.label}>{line.label} by ledger date {currency(line.before)}, by payment date {currency(line.after)}</p>)}
+            {timing.items.map(item => <button key={item.id} className="block w-full break-words border-t py-2 text-left text-xs" type="button" onClick={() => {
+              const row = reviewTransactions.find(t => t.id === item.id);
+              if (row) openTransaction(row);
+            }}>
+              <strong className="text-blue-800">{item.label} · {currency(item.amount)}</strong> · Ledger {item.bill} {item.statement && " | Statement " + item.statement} {item.scheduled && " · Scheduled " + item.scheduled} · {item.reason} {item.date || " · Excluded"}
+            </button>)}
+          </details>}
+          {paymentReview && <PaymentReview key={yearFilter + "|" + propertyFilter} scope={yearFilter + "|" + propertyFilter}
+            propertyFilter={propertyFilter} scopeLabel={yearFilter + " / " + formatPropertyLabel(propertyFilter)}
+            transactions={reviewTransactions} summary={taxReportingSummary} openTransaction={openTransaction}
+            currency={currency} todayIso={todayIso} {...paymentReview} />}
+        </section>}
         <WorkspaceModeNav label="Tax Center workspace modes" modes={taxWorkspaceModes} value={activeWorkspaceMode.key} onChange={openWorkspaceMode} icons={workspaceModeIcons} />
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-2.5">
@@ -533,7 +553,7 @@ export function TaxWorkspace({
                     <Download className="h-4 w-4" />
                     Export CSV
                   </Button>
-                  <Button size="sm" variant="secondary" className="gap-2" disabled={hasEstimates} title={hasEstimates ? "Reconcile provisional escrow estimates before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}>
+                  <Button size="sm" variant="secondary" className="gap-2" disabled={hasEstimates} title={hasEstimates ? "Resolve payment timing and provisional escrow before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}>
                     <FileText className="h-4 w-4" />
                     Export IRS form data
                   </Button>
@@ -646,7 +666,7 @@ export function TaxWorkspace({
                   <div>
                     <div className="text-base font-semibold text-slate-900">Schedule E form worksheet</div>
                     <div className="mt-1 text-xs text-slate-500">Review line 2 by dwelling. Vacancy alone does not count as fair rent. Check main-home and repair-day exceptions. Each page uses columns A-C; properties after the third are shown as continuation pages.</div>
-                    {hasEstimates && <p className="text-xs text-amber-800">IRS form data export is disabled while provisional escrow estimates remain. Use the annotated worksheet for review.</p>}
+                    {hasEstimates && <p className="text-xs text-amber-800">IRS form data export is disabled while payment dates or provisional escrow remain unresolved. Use the annotated worksheet for review.</p>}
                     {scheduleEPropertyWorksheet.columns.length > 3 ? (
                       <div className="mt-1 text-xs text-amber-700">PDF data export fills the first Schedule E page. Use the CSV/worksheet continuation pages for additional properties.</div>
                     ) : null}
@@ -1299,7 +1319,7 @@ export function TaxWorkspace({
               <div className={TAX_SECTION_CLASS}>
                 <div className="text-sm font-semibold text-slate-900">Handoff actions</div>
                 <div className="mt-3 grid gap-2">
-                  <Button size="sm" variant="secondary" className="justify-start gap-2" disabled={hasEstimates} title={hasEstimates ? "Reconcile provisional escrow estimates before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}><FileText className="h-4 w-4" />Export IRS form data</Button>
+                  <Button size="sm" variant="secondary" className="justify-start gap-2" disabled={hasEstimates} title={hasEstimates ? "Resolve payment timing and provisional escrow before exporting IRS form data." : undefined} onClick={exportScheduleEFormFdf}><FileText className="h-4 w-4" />Export IRS form data</Button>
                   <Button size="sm" variant="secondary" className="justify-start gap-2" onClick={exportScheduleEFilledPdf}><Printer className="h-4 w-4" />Print filled Schedule E</Button>
                   <Button size="sm" variant="secondary" className="justify-start gap-2" onClick={exportTaxDetailCsv}><Download className="h-4 w-4" />Export detail CSV</Button>
                   <Button size="sm" variant="secondary" className="justify-start" onClick={() => setActiveTaxTab("schedule")}>Review Schedule E</Button>
