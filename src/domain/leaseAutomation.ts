@@ -1,7 +1,7 @@
 import type { Lease, TenantLedgerEntry } from "../models.ts";
 import { buildTenantLedgerSummary } from "./tenantLedger.ts";
 import { normalizeTenantLedgerAccountingTreatment } from "./tenantLedgerPosting.ts";
-import { rentAmountForLeasePayment } from "./rentProration.js";
+import { finalMonthBilling, rentAmountForLeasePayment } from "./rentProration.js";
 import {
   leaseBillingAmount,
   leaseBillingIntervalDays,
@@ -23,7 +23,7 @@ export type LeaseAutomationDefaults = {
 
 export type LeaseAutomationConfig = LeaseAutomationDefaults;
 
-export type LeaseReminderKind = "due_soon" | "due_today" | "late";
+export type LeaseReminderKind = "due_soon" | "due_today" | "late" | "review";
 
 export type LeaseAutomationReminder = {
   id: string;
@@ -318,11 +318,13 @@ export function buildLeaseAutomationPlan(args: {
     const dueDates = listRentDueDatesThroughToday(lease, todayIso, config);
 
     dueDates.forEach((dueDate) => {
-      const scheduledRent = roundMoney(rentAmountForLeasePayment(lease, dueDate) ?? billingAmount);
-      if (scheduledRent <= 0) return;
       const automationKey = rentChargeAutomationKey(lease.id, dueDate);
       const existing = existingByAutomationKey.get(automationKey);
       const matchingManualCharge = existingEntries.find((entry) => isManualRentChargeEntryForDueDate(entry, lease.id, dueDate));
+      const treatment = finalMonthBilling(lease, dueDate);
+      if (treatment !== "bill" && !matchingManualCharge) return;
+      const scheduledRent = roundMoney(matchingManualCharge?.amount ?? rentAmountForLeasePayment(lease, dueDate) ?? billingAmount);
+      if (scheduledRent <= 0) return;
       const chargeEntry =
         matchingManualCharge ||
         (existing ? { ...existing, amount: scheduledRent } : null) ||
@@ -429,6 +431,33 @@ export function buildLeaseAutomationPlan(args: {
     const daysUntilDue = diffDays(todayIso, nextDueDate);
     if (daysUntilDue < 0 || daysUntilDue > config.reminderDaysBefore) return;
 
+    const manual = leaseEntryPool.find(entry => isManualRentChargeEntryForDueDate(entry, lease.id, nextDueDate));
+    const charge = manual || leaseEntryPool.find(entry => !entry.voidedAt && entry.automationKey === rentChargeAutomationKey(lease.id, nextDueDate));
+    const treatment = finalMonthBilling(lease, nextDueDate);
+    if (!manual && treatment !== "bill") {
+      if (treatment === "review" || charge) {
+        reminders.push({
+          id: `lease-reminder:review:${lease.id}:${nextDueDate}`,
+          leaseId: lease.id, propertyId: lease.propertyId, unit: lease.unit, tenantName: leaseLabelText,
+          kind: "review", dueDate: nextDueDate, daysUntilDue, amount: 0,
+          title: `Review final rent for ${leaseLabelText}`,
+          message: `The final period may already be included. Check the agreement and confirm final-month billing in Edit agreement.${charge ? " Review the existing charge separately." : " Automatic charge on hold."}`,
+        });
+      }
+      return;
+    }
+    // Preview the same allocations as the ledger without posting a future charge.
+    const preview: TenantLedgerEntry = charge || {
+      id: "preview:" + lease.id + ":" + nextDueDate, leaseId: lease.id, date: nextDueDate,
+      kind: "charge", amount: rentAmountForLeasePayment(lease, nextDueDate) ?? billingAmount,
+      accountingTreatment: "none", memo: "Rent preview", createdAt: generatedAtIso,
+    };
+    const balance = buildTenantLedgerSummary([
+      ...leaseEntryPool.filter(entry => entry.id !== preview.id && entry.date <= todayIso),
+      preview,
+    ]);
+    const amount = roundMoney(balance.chargeBalanceById[preview.id] ?? 0);
+    if (amount <= 0) return;
     const kind: LeaseReminderKind = daysUntilDue === 0 ? "due_today" : "due_soon";
     reminders.push({
       id: `lease-reminder:${kind}:${lease.id}:${nextDueDate}`,
@@ -439,7 +468,7 @@ export function buildLeaseAutomationPlan(args: {
       kind,
       dueDate: nextDueDate,
       daysUntilDue,
-      amount: roundMoney(rentAmountForLeasePayment(lease, nextDueDate) ?? billingAmount),
+      amount,
       title: daysUntilDue === 0 ? `${leaseLabelText} rent due today` : `${leaseLabelText} rent due soon`,
       message:
         daysUntilDue === 0

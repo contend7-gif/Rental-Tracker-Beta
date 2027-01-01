@@ -101,6 +101,7 @@ export function leaseReminderToneClass(kind: string) {
 }
 
 export function leaseReminderKindLabel(kind: string) {
+  if (kind === "review") return "Review final rent";
   if (kind === "late") return "Late";
   if (kind === "due_today") return "Due today";
   return "Due soon";

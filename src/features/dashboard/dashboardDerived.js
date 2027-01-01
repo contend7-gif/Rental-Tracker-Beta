@@ -1,5 +1,5 @@
 import { getRentReportingMonth, isRentIncomeTransaction } from "../transactions/transactionPresentation.js";
-import { proratedRentForMonth30Day } from "../../domain/rentProration.js";
+import { finalMonthBilling, proratedRentForMonth30Day } from "../../domain/rentProration.js";
 import { leaseBillingAmount, leaseBillingCadenceLabel, leaseIsOpenEnded } from "../../domain/leaseTerms.js";
 
 const FAR_FUTURE_DATE = "9999-12-31";
@@ -43,18 +43,20 @@ function dueDatesForYear(lease, yearFilter, asOfDate) {
     const month = String(index + 1).padStart(2, "0");
     const dueDate = `${year}-${month}-${String(dueDay).padStart(2, "0")}`;
     return dueDate < lease.startDate && dueDate.slice(0, 7) === lease.startDate.slice(0, 7) ? lease.startDate : dueDate;
-  }).filter((dueDate) => dueDate <= asOfDate && leaseActiveOn(lease, dueDate));
+  }).filter((dueDate) => dueDate <= asOfDate && leaseActiveOn(lease, dueDate) && finalMonthBilling(lease, dueDate) === "bill");
 }
 
-export function deriveCashflowSummary(transactions = [], { useRentPeriod = false } = {}) {
+export function deriveCashflowSummary(transactions = [], { useRentPeriod = false, yearFilter, asOfDate, propertyFilter, unitFilter } = {}) {
   const monthMap = new Map();
-  [...transactions]
-    .sort((left, right) => String(left?.date || "").localeCompare(String(right?.date || "")))
+  transactions
+    .filter(row => matchesScope(row, propertyFilter, unitFilter) && (!asOfDate || row.date <= asOfDate))
     .forEach((transaction) => {
       const month = useRentPeriod && rentTransaction(transaction)
         ? getRentReportingMonth(transaction)
         : String(transaction?.date || "").slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(month)) return;
+      if (asOfDate && month > asOfDate.slice(0, 7)) return;
+      if (!["Income", "Expense"].includes(transaction.type)) return;
       if (!monthMap.has(month)) monthMap.set(month, { key: month, income: 0, expenses: 0, cashflow: 0 });
       const row = monthMap.get(month);
       const amount = money(transaction?.amount);
@@ -67,8 +69,9 @@ export function deriveCashflowSummary(transactions = [], { useRentPeriod = false
       }
     });
 
-  const rows = Array.from(monthMap.values()).slice(-6);
-  const totals = rows.reduce(
+  const months = Array.from(monthMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+  const rows = months.slice(-6);
+  const totals = months.filter(row => !yearFilter || row.key.startsWith(String(yearFilter) + "-")).reduce(
     (acc, row) => ({
       income: acc.income + row.income,
       expenses: acc.expenses + row.expenses,
@@ -76,12 +79,13 @@ export function deriveCashflowSummary(transactions = [], { useRentPeriod = false
     }),
     { income: 0, expenses: 0, cashflow: 0 },
   );
-  const distinctCashflowValues = new Set(rows.map((row) => Math.round(row.cashflow * 100)));
+
   return {
     rows,
     totals,
+    asOfDate,
     hasData: rows.length > 0,
-    hasMeaningfulTrend: rows.length >= 2 && distinctCashflowValues.size > 1,
+    hasMeaningfulTrend: rows.length >= 2,
   };
 }
 

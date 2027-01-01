@@ -1,3 +1,4 @@
+import { finalMonthBilling } from "../../domain/rentProration.js";
 import { useEffect, useState } from "react";
 import { DraftRecoveryControls } from "../shared/DraftRecovery.jsx";
 import { LeaseTurnoverPanel } from "./LeaseTurnoverPanel.jsx";
@@ -135,6 +136,9 @@ export function LeaseEditorDialog({
   const propertyOptions = selectableProperties(properties, leaseDraft?.propertyId);
   const agreementType = normalizeLeaseAgreementType(leaseDraft);
   const billingCadence = normalizeLeaseBillingCadence(leaseDraft);
+  const finalDate = leaseDraft?.actualEndDate || leaseDraft?.endDate;
+  const finalChoice = leaseDraft?.finalMonthRent?.endDate === finalDate ? leaseDraft?.finalMonthRent?.treatment : undefined;
+  const finalReview = finalMonthBilling(leaseDraft, finalDate) === "review";
   const rentAmountLabel = billingCadence === "full_term"
     ? "Full-term rent"
     : billingCadence === "weekly"
@@ -260,6 +264,20 @@ export function LeaseEditorDialog({
                   {field(rentAmountLabel, <Input type="number" min="0" step="0.01" value={leaseDraft.rentAmount ?? leaseDraft.monthlyRent} onChange={(e) => setLeaseDraft({ ...leaseDraft, rentAmount: e.target.value })} />)}
                   {field("Security deposit", <Input type="number" min="0" value={leaseDraft.securityDeposit || ""} onChange={(e) => setLeaseDraft({ ...leaseDraft, securityDeposit: e.target.value })} />)}
                   {billingCadence === "monthly" && field("Rent due day", <Input type="number" min="1" max="28" value={leaseDraft.rentDueDay ?? appSettings.leaseDefaultRentDueDay} onChange={(e) => setLeaseDraft({ ...leaseDraft, rentDueDay: e.target.value })} />)}
+                  {billingCadence === "monthly" && (agreementType === "fixed_term" || leaseDraft.actualEndDate)
+                    && finalDate && finalDate.slice(0, 7) !== leaseDraft.startDate?.slice(0, 7) && field(
+                    "Final-month billing (" + finalDate.slice(0, 7) + ")",
+                    <Select value={finalChoice || "default"} onValueChange={treatment => setLeaseDraft({
+                      ...leaseDraft, finalMonthRent: treatment === "default" ? undefined : { endDate: finalDate, treatment },
+                    })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="default">{finalReview ? "Review lease notes before billing" : "Use lease schedule"}</SelectItem>
+                        <SelectItem value="included">Included in term (no extra charge)</SelectItem>
+                        <SelectItem value="bill">Confirm scheduled billing</SelectItem>
+                      </SelectContent>
+                    </Select>,
+                  )}
                   {billingCadence === "custom" && field("Days between charges", <Input type="number" min="1" max="366" value={leaseDraft.billingIntervalDays || 30} onChange={(e) => setLeaseDraft({ ...leaseDraft, billingIntervalDays: e.target.value })} />)}
                   {billingCadence !== "monthly" && field(billingCadence === "full_term" ? "Full payment due" : "First payment due", <Input type="date" value={leaseDraft.firstRentDueDate || leaseDraft.startDate} onChange={(e) => setLeaseDraft({ ...leaseDraft, firstRentDueDate: e.target.value })} />)}
                   {billingCadence === "monthly" && field(
@@ -473,6 +491,12 @@ export function LeaseEditorDialog({
                         </div>
                       </div>
                     </div>
+                    {finalChoice === "included" && billingCadence === "monthly" && <p className="mt-2 text-xs">
+                      Final period through {finalDate} included in the term. Existing entries are unchanged.
+                    </p>}
+                    {finalReview && !selectedLeaseAutomationReminders.some(row => row.kind === "review") && <p className="mt-2 text-xs">
+                      Check the lease notes for {finalDate}. Automatic final-month billing is on hold until confirmed in Edit agreement.
+                    </p>}
                     {selectedLeaseAutomationReminders.length > 0 && (
                       <div className="mt-2 space-y-1">
                         {selectedLeaseAutomationReminders.map((reminder) => (

@@ -1,3 +1,4 @@
+import { finalMonthBilling } from "../../domain/rentProration.js";
 import { RecordDetailPanel } from "../shared/RecordDetailPanel.jsx";
 import { useWorkspaceMemory } from "../../app/WorkspaceMemory.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -57,7 +58,7 @@ function monthCountForLease(lease, year, asOfDate) {
     const dueDay = Math.max(1, Math.min(28, Number(lease.rentDueDay || 1)));
     const date = `${year}-${String(month).padStart(2, "0")}-${String(dueDay).padStart(2, "0")}`;
     const effectiveEnd = lease.actualEndDate || lease.endDate || "9999-12-31";
-    if (date <= asOfDate && date >= lease.startDate && date <= effectiveEnd) count += 1;
+    if (date <= asOfDate && date >= lease.startDate && date <= effectiveEnd && finalMonthBilling(lease, date) === "bill") count += 1;
   }
   return count;
 }

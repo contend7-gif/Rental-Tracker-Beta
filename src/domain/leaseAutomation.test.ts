@@ -358,3 +358,59 @@ test("buildLeaseAutomationPlan does not backfill prior years for old leases", ()
   const rentEntries = plan.entries.filter((entry) => String(entry.automationKey || "").startsWith("auto-rent:"));
   assert.equal(rentEntries.every((entry) => entry.date >= "2026-01-01"), true);
 });
+
+const endDate = "2027-01-02";
+const finalLease = baseLease({startDate:"2026-10-02", endDate, rentDueDay:2, reminderDaysBefore:3,
+  billingCadence:"monthly", notes:"January 1-2 is included in the agreed term. No additional January charge."});
+function finalPlan(todayIso, overrides = {}, tenantLedgerEntries = []) {
+  return buildLeaseAutomationPlan({leases:[{...finalLease,...overrides}],tenantLedgerEntries,todayIso,defaults:DEFAULTS});
+}
+
+test("included final days hold automation for note review and explicit inclusion suppresses billing", () => {
+  const before = structuredClone(finalLease);
+  for (const today of ["2027-01-01","2027-01-02","2027-01-10"]) {
+    const plan = finalPlan(today,{autoLateFeeEnabled:true});
+    assert.deepEqual(plan.entries,[]);
+    assert.deepEqual(plan.reminders.map(r=>r.kind), today > endDate ? [] : ["review"]);
+    const included = finalPlan(today,{finalMonthRent:{endDate,treatment:"included"},notes:""});
+    assert.deepEqual(included,{entries:[], reminders:[]});
+  }
+  assert.deepEqual(finalLease,before);
+});
+
+test("a legitimate payment due on the final day still bills and honors the chosen amount", () => {
+  const bill = {finalMonthRent:{endDate,treatment:"bill"}};
+  for (const overrides of [bill, {notes:"Utilities included"}, {notes:"",finalMonthRent:{endDate:"2026-12-02",treatment:"included"}}]) {
+    const soon = finalPlan("2027-01-01",overrides);
+    assert.equal(soon.reminders[0].kind,"due_soon");
+    assert.equal(soon.reminders[0].amount,80);
+    assert.equal(soon.entries.length,0);
+    assert.equal(finalPlan(endDate,overrides).entries[0].amount,80);
+  }
+  assert.equal(finalPlan(endDate,{...bill,prorationMethod:"none"}).entries[0].amount,1200);
+});
+
+test("notes about final occupancy only trigger review when they suggest included rent", () => {
+  for (const notes of ["Jan 1-2 included", "1/1-1/2 covered in December rent", "No additional January charge"]) {
+    assert.equal(finalPlan("2027-01-01", {notes}).reminders[0].kind, "review");
+    assert.equal(finalPlan(endDate, {notes}).entries.length, 0);
+  }
+  for (const notes of ["January 1-2 not included", "January 1-2 utilities included in rent", "No extra pet charge in January"]) {
+    assert.equal(finalPlan("2027-01-01", {notes}).reminders[0].kind, "due_soon");
+  }
+  const earlier = finalPlan("2026-12-02");
+  assert.ok(earlier.entries.some(entry => entry.date === "2026-12-02"));
+  assert.equal(finalPlan("2027-01-01", {billingCadence:"full_term"}).reminders.length, 0);
+});
+
+test("recorded charges and allocations take priority and remain unchanged", () => {
+  const charge = {id:"rent",leaseId:finalLease.id,kind:"charge",date:endDate,memo:"January rent",amount:90,accountingTreatment:"rent_income"};
+  const payment = {...charge,id:"payment",date:"2027-01-01",kind:"payment",amount:30};
+  const rows=[charge,payment];
+  const before=structuredClone(rows);
+  const plan=finalPlan("2027-01-01",{},rows);
+  assert.equal(plan.reminders[0].amount,60);
+  assert.equal(finalPlan(endDate,{},rows).entries.length,0);
+  assert.deepEqual(finalPlan(endDate,{},[charge,{...payment,amount:90}]).reminders,[]);
+  assert.deepEqual(rows,before);
+});

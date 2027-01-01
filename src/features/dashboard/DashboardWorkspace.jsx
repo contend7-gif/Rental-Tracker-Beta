@@ -71,7 +71,7 @@ function Stat({ title, value, subtitle, trend, icon: Icon, onClick, compact = fa
 function formatMonthLabel(key) {
   if (!/^\d{4}-\d{2}$/.test(key)) return key;
   const [year, month] = key.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString(undefined, { month: "short" });
+  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
 function formatChartAmount(value) {
@@ -95,7 +95,7 @@ function MiniTrendChart({ rows }) {
   const width = 460;
   const height = 152;
   const padLeft = 48;
-  const padRight = 22;
+  const padRight = 36;
   const padY = 18;
   const series = ["income", "expenses", "cashflow"];
   const values = rows.flatMap((row) => series.map((key) => Number(row[key] || 0)));
@@ -149,7 +149,7 @@ function CashflowPanel({ expenseTimingLabel, cashflowSummary, currency, monthMod
       <CardHeader className="px-4 pb-1.5 pt-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-base">Cashflow</CardTitle>
+            <CardTitle className="text-base">Cashflow through {cashflowSummary.asOfDate}</CardTitle>
             <CardDescription className="mt-0.5 text-xs">{monthMode === "rent" ? "Rent by rent month." : "Income by ledger date."} Recorded expenses | {expenseTimingLabel}</CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -162,6 +162,7 @@ function CashflowPanel({ expenseTimingLabel, cashflowSummary, currency, monthMod
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-2 pt-0">
+        <div className="text-xs font-semibold">{cashflowSummary.asOfDate.slice(0, 4)} totals</div>
         <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-xs">
           <div><div className="font-semibold text-emerald-700">{currency(cashflowSummary.totals.income)}</div><div className="text-slate-500">Income</div></div>
           <div><div className="font-semibold text-rose-700">{currency(cashflowSummary.totals.expenses)}</div><div className="text-slate-500">Expenses</div></div>
@@ -174,6 +175,7 @@ function CashflowPanel({ expenseTimingLabel, cashflowSummary, currency, monthMod
               <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-500" /> Expenses</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-blue-600" /> Net</span>
             </div>
+            <div className="mt-1 text-xs font-medium">Recent trend &middot; Last {cashflowSummary.rows.length} recorded months</div>
             <MiniTrendChart rows={cashflowSummary.rows} />
           </>
         ) : (
@@ -407,7 +409,7 @@ export function DashboardWorkspace({
   dashboardLeases,
   dashboardOpenReviewItems,
   dashboardScopedLeases,
-  dashboardScopedTransactions, escrowDisbursements, scheduleReviewed,
+  cashflowTransactions, dashboardScopedTransactions, escrowDisbursements, scheduleReviewed,
   dashboardDensity,
   dashboardPlanningWatch,
   dashboardPropertySnapshot,
@@ -448,9 +450,10 @@ export function DashboardWorkspace({
   const scopedTransactions = dashboardScopedTransactions || dashboardTransactions;
   const scopedLeases = dashboardScopedLeases || dashboardLeases || leases;
   const [cashflowMonthMode, setCashflowMonthMode] = useState("rent");
-  const cashflowSummary = deriveCashflowSummary(scopedTransactions, { useRentPeriod: cashflowMonthMode === "rent" });
-  const shownMonths = new Set(cashflowSummary.rows.map(row => row.key));
-  const expenseTimingLabel = ledgerTimingLabel(scopedTransactions.filter(row => shownMonths.has(row.date?.slice(0,7))),
+  const cashflowSummary = deriveCashflowSummary(cashflowTransactions || scopedTransactions, {
+    useRentPeriod: cashflowMonthMode === "rent", yearFilter, asOfDate: dashboardAsOfDate, propertyFilter, unitFilter,
+  });
+  const expenseTimingLabel = ledgerTimingLabel(scopedTransactions,
     { todayIso: dashboardAsOfDate, escrowDisbursements });
   const rentSummary = deriveRentCollectionSummary({ transactions: dashboardRentTransactions || scopedTransactions, leases, tenantLedgerEntries, properties, units, yearFilter, propertyFilter, unitFilter, asOfDate: dashboardAsOfDate });
   const upcomingLeaseCount = countUpcomingLeaseExpirations(scopedLeases, dashboardAsOfDate, 120);
@@ -488,7 +491,7 @@ export function DashboardWorkspace({
   const operationalCards = [
     { title: "Rent by reporting month YTD", value: currency(rentSummary.collectedYtd), subtitle: `${yearFilter} rent, including advances through ${dashboardAsOfDate}`, icon: ReceiptText, onClick: seeAllTransactions },
     { title: "Rent balance", value: rentSummary.scheduleCoveragePartial ? "Review schedule" : currency(rentSummary.outstanding), subtitle: rentSummary.scheduleCoveragePartial ? "Partial lease coverage; review before relying on the balance" : "Scheduled rent less recorded rent", icon: CalendarClock, onClick: seeAllLeases },
-    { title: "Net cashflow", value: currency(cashflowSummary.totals.cashflow), subtitle: `${cashflowMonthMode === "rent" ? "Rent by rent month | " : ""}${expenseTimingLabel} · ${cashflowSummary.rows.length} recent recorded months`, icon: ChartNoAxesCombined, onClick: seeAllTransactions },
+    { title: "Net cashflow YTD", value: currency(cashflowSummary.totals.cashflow), subtitle: `${cashflowMonthMode === "rent" ? "Rent by rent month | " : ""}${expenseTimingLabel} | ${yearFilter} through ${dashboardAsOfDate}`, icon: ChartNoAxesCombined, onClick: seeAllTransactions },
     { title: "Leased units", value: unitCount ? `${occupiedUnits} of ${unitCount}` : "No units in scope", subtitle: `Active leases as of ${dashboardAsOfDate}`, icon: Home, onClick: seeAllProperties },
   ];
 

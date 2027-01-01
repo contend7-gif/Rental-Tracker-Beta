@@ -352,6 +352,7 @@ export type Lease = {
   extensionTermMonths: number;
   status: "Active" | "Pending Renewal" | "Ended";
   notes: string;
+  finalMonthRent?: { endDate: string; treatment: "included" | "bill" };
   rentDueDay?: number;
   reminderDaysBefore?: number;
   lateFeeGraceDays?: number;

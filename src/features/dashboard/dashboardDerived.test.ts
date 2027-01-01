@@ -196,6 +196,18 @@ test("cashflow summary reports sparse and meaningful trend states", () => {
   assert.deepEqual(earlyRent.rows.map((row) => row.key), ["2026-04"]);
 });
 
+test("the dashboard never assumes an included final period is unpaid", () => {
+  const endDate = "2027-01-02";
+  const lease = {id:"L",unit:"A",propertyId:"p",startDate:"2026-10-02",endDate,rentDueDay:2,
+    billingCadence:"monthly", monthlyRent:1200,notes:"January 1-2 included in rent"};
+  const expected = (treatment) => deriveRentCollectionSummary({
+    yearFilter:"2027",asOfDate:endDate,leases:[{...lease,finalMonthRent:{endDate,treatment}}],
+  }).expectedYtd;
+  assert.equal(expected(undefined),0);
+  assert.equal(expected("included"),0);
+  assert.equal(expected("bill"),80);
+});
+
 test("action status uses clear landlord-facing labels", () => {
   assert.equal(deriveDashboardActionStatus({ openReviewCount: 3 }).label, "Needs Review");
   assert.equal(
@@ -242,4 +254,34 @@ test("transaction badges expose review, tax, deductible, and support state", () 
 test("lease expiration count excludes future and month-to-month leases", () => {
   assert.equal(countUpcomingLeaseExpirations([lease], "2026-10-01", 120), 1);
   assert.equal(countUpcomingLeaseExpirations([{ ...lease, monthToMonthAfterTerm: true }], "2026-10-01", 120), 0);
+});
+
+test("recent trend crosses January while totals and filters stay scoped", () => {
+  const tx = (date, amount, extra = {}) => ({ propertyId: "p", unit: "A", date, type: "Income", amount, ...extra });
+  const list = [
+    tx("2026-12-02", 100), tx("2026-11-02", 50), tx("2027-01-01", 25, {type:"Expense"}),
+    tx("2027-01-02", 999), tx("2026-10-01", 500, {unit:"B"}), tx("2026-09-01", 800, {propertyId:"q"}),
+    tx("2026-12-31", 200, { category:"Rents received", rentPeriod:"2027-01" }),
+  ];
+  const summary = (asOfDate, useRentPeriod = false) => deriveCashflowSummary(list, {
+    asOfDate, yearFilter: asOfDate.slice(0,4), propertyFilter:"p", unitFilter:"A", useRentPeriod,
+  });
+  const jan = summary("2027-01-01");
+  assert.deepEqual(jan.rows.map(r => r.key), ["2026-11","2026-12","2027-01"]);
+  assert.deepEqual(jan.totals, {income:0, expenses:25, cashflow:-25});
+  assert.equal(jan.rows[1].income,300);
+  assert.equal(summary("2027-01-01",true).totals.cashflow,175);
+  assert.deepEqual(summary("2026-12-31").rows.map(r=>r.key),["2026-11","2026-12"]);
+  assert.equal(summary("2026-12-31").totals.income,350);
+  assert.equal(summary("2026-12-31",true).totals.income,150);
+});
+
+test("trend can show a prior year with no current activity and never truncates annual totals", () => {
+  const list = Array.from({length:12},(_,i)=>({date:"2026-"+String(i+1).padStart(2,"0")+"-01",type:"Income",amount:100}));
+  const current = deriveCashflowSummary(list,{yearFilter:"2027",asOfDate:"2027-01-01"});
+  assert.equal(current.totals.income,0);
+  assert.equal(current.hasMeaningfulTrend,true);
+  assert.equal(current.rows.length,6);
+  assert.equal(current.rows[0].key,"2026-07");
+  assert.equal(deriveCashflowSummary(list,{yearFilter:"2026",asOfDate:"2026-12-31"}).totals.income,1200);
 });

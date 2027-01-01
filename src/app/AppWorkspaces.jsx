@@ -697,6 +697,7 @@ export function AppWorkspaces(props) {
       <TransactionSaveReceipt receipt={props.transactionSaveReceipt} onDismiss={props.dismissTransactionSaveReceipt} transactions={props.transactions} openTransaction={props.openTransaction} actions={props.actions} requirePermission={props.requirePermission} currency={currency} propertyNameById={props.propertyNameById} setNotice={props.setNotice} view={view} />
       {view === "dashboard" && (
         <DashboardWorkspace
+          cashflowTransactions={props.activeTx}
           {...commonProps}
           escrowDisbursements={props.paymentReview?.escrowDisbursements}
           scheduleReviewed={props.paymentReview?.scheduleReviewed}

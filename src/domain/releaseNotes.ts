@@ -8,6 +8,17 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.21",
+    releaseDate: "2027-01-01",
+    title: "Cashflow across years and final-month rent",
+    summary: "Compare recent months on Home and confirm whether the final days of a lease require an additional payment.",
+    changes: [
+      "Home shows up to six recorded months with year labels. Totals stay within the selected year.",
+      "Use Edit agreement to mark a final month as included or confirm scheduled billing. Existing charges and payments stay unchanged.",
+      "When notes suggest the final period is included, review the agreement before automatic billing resumes. Reminders account for recorded payments and credits.",
+    ],
+  },
+  {
     version: "1.11.20",
     releaseDate: "2026-12-31",
     title: "Schedule E estimates, payment review and loan schedules",
