@@ -1110,6 +1110,7 @@ test("refreshed Home and navigation remain coherent at desktop and narrow sizes"
     await navigation.getByRole("button", { name: "Transactions", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
     await expect(navigation).toHaveCount(0);
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("table", { name: "Transactions table", exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(rootDir, "output", "playwright", "refresh-transactions-720.png") });
