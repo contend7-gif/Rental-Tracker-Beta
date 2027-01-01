@@ -500,20 +500,25 @@ export function DashboardWorkspace({
       <section aria-label="Financial overview" className="rt-home-finances grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {dashboardStatCards.map((card) => card.comparison ? (
           <button key={card.id} type="button" onClick={() => navigateWithDashboardContext("tax")}
-            className="col-span-full rounded-xl border bg-white p-3 text-left hover:border-teal-400">
-            <span className="flex justify-between text-sm font-semibold">Schedule E{card.comparison.unit ? " | Unit allocation, counts for all units" : ""}<span className="text-teal-700">Tax Center &rarr;</span></span>
-            <span className={"mt-2 grid gap-3 text-xs " + (card.comparison.filed == null ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
-              <span className="rounded-lg bg-slate-50 p-2">Planning estimate
-                <strong className="block text-lg">{currency(card.comparison.planning)}</strong>
-                {card.comparison.assumed} ledger-date {card.comparison.assumed === 1 ? "assumption" : "assumptions"} for unknown payment dates. Planning only.
+            className="col-span-full grid items-center gap-2 rounded-lg border bg-white px-3 py-1.5 text-left hover:border-teal-400 lg:grid-cols-[auto_1fr]">
+            <span className="text-sm font-semibold">Schedule E
+              <span className="ml-2 text-xs text-teal-700 lg:ml-0 lg:block">Tax Center &rarr;</span>
+              {card.comparison.unit && <span className="block text-xs font-normal">Unit allocation<br />Counts for all units</span>}
+            </span>
+            <span className={"grid gap-2 text-xs " + (card.comparison.filed == null ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+              <span className="rounded bg-slate-50 px-2 py-1">Planning estimate
+                <strong className="ml-2 text-base">{currency(card.comparison.planning)}</strong>
+                <span className="block">{card.comparison.assumed} ledger-date {card.comparison.assumed === 1 ? "assumption" : "assumptions"} for unknown payment dates. Planning only.</span>
               </span>
-              <span className="p-2">Paid-date calculation &middot; {card.subtitle}
-                <strong className="block text-lg">{card.value}</strong>
-                Unknown dates excluded &middot; Payment dates to review ({card.comparison.pending})
-                {card.comparison.provisional && " | Includes provisional escrow estimates"}
+              <span className="px-2 py-1">Paid-date calculation &middot; {card.subtitle}
+                <strong className="ml-2 text-base">{card.value}</strong>
+                <span className="block">Unknown dates excluded &middot; Payment dates to review ({card.comparison.pending})
+                  {card.comparison.provisional && " | Provisional escrow included"}
+                </span>
               </span>
-              {card.comparison.filed != null && <span className="p-2">Filed Schedule E
-                <strong className="block text-lg">{currency(card.comparison.filed)}</strong>Entered from return
+              {card.comparison.filed != null && <span className="px-2 py-1">Filed Schedule E
+                <strong className="ml-2 text-base">{currency(card.comparison.filed)}</strong>
+                <span className="block">Entered from return</span>
               </span>}
             </span>
           </button>

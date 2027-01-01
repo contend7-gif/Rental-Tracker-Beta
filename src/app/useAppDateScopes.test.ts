@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toLocalIsoDate } from "../lib/localDate.ts";
-import { buildAppDateScopes } from "./useAppDateScopes.js";
+import { buildAppDateScopes, reportingYears } from "./useAppDateScopes.js";
+
+test("year selector includes the active year across rollover and historical navigation", () => {
+  assert.deepEqual(reportingYears("2027", new Date(2026, 11, 31)), ["2025", "2026", "2027"]);
+  assert.deepEqual(reportingYears("2027", new Date(2027, 0, 1)), ["2025", "2026", "2027", "2028"]);
+  assert.equal(reportingYears("2024", new Date(2027, 0, 1))[0], "2024");
+});
 
 test("local app date does not roll forward at the UTC boundary", () => {
   const lateLocalMay31 = new Date(2026, 4, 31, 22, 30, 0);

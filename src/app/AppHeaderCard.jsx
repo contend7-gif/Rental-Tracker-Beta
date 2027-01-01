@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, ArrowRight, Building2, CalendarDays, ChevronDown, FilePlus2, Home, Landmark, PlusCircle, Receipt, Search, Wallet, Wrench } from "lucide-react";
 import { getWorkspaceFilterVisibility } from "./workspaceFilterVisibility.js";
+import { reportingYears } from "./useAppDateScopes.js";
 
 const newActionIcons = {
   transaction: Receipt,
@@ -133,7 +134,7 @@ export function AppHeaderCard({
         <span className="rt-scope-label flex items-center gap-1 text-slate-500"><CalendarDays className="h-2.5 w-2.5 text-teal-700" />Year</span>
         <Select value={filterControls.yearFilter} onValueChange={filterControls.setYearFilter}>
           <SelectTrigger aria-label="Year" className="!h-5 !min-h-0 appearance-none overflow-hidden !border-0 !bg-transparent !px-0 !py-0 !pr-4 !text-xs font-semibold !leading-5 !shadow-none focus:!ring-0"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+          <SelectContent>{reportingYears(filterControls.yearFilter).map(year => <SelectItem key={year} value={year}>{year}</SelectItem>)}</SelectContent>
         </Select>
         <ChevronDown className="pointer-events-none absolute bottom-1.5 right-2 h-3 w-3 text-slate-500" />
       </label> : null}

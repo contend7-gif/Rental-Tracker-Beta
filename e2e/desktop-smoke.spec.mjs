@@ -829,6 +829,7 @@ test("saved transaction views and table columns survive restart", async () => {
     run = await launchDesktopApp(profilePath);
     const page = run.page;
     await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await page.getByRole("button", { name: "Table", exact: true }).click();
     const table = page.getByRole("table", { name: "Transactions table", exact: true });
     await table.getByRole("button", { name: /^Amount/ }).click();
@@ -843,6 +844,7 @@ test("saved transaction views and table columns survive restart", async () => {
     await run.electronApp.close();
     run = await launchDesktopApp(profilePath);
     await run.page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await run.page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await expect(run.page.getByRole("table", { name: "Transactions table", exact: true })).toBeVisible();
     await expect(run.page.getByRole("columnheader", { name: "Tax", exact: true })).toHaveCount(0);
     await run.page.locator("summary").filter({ hasText: /^Saved views$/ }).click();
@@ -944,6 +946,7 @@ test("global search opens historical records and large lists page without losing
     const { page } = run;
     await expect(page.getByText("Settings saved.", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     const transactionPager = page.getByRole("navigation", { name: "Transactions pages" });
     await expect(transactionPager).toContainText("1–50 of 123");
     await transactionPager.getByRole("button", { name: "Next", exact: true }).click();
@@ -1022,6 +1025,7 @@ test("navigation restores property and unit scope and remembered property tabs",
   try {
     await expect(page.getByRole("button", { name: "Go back", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     const property = page.locator("main").getByLabel("Property", { exact: true });
     const unit = page.locator("main").getByLabel("Unit", { exact: true });
     const propertyId = await property.locator("option").nth(1).getAttribute("value");
@@ -1536,6 +1540,8 @@ test("leases keep agreements focused and occupancy audits on demand", async () =
       const base = backup.data.leases[0];
       const today = new Date();
       const dateAt = (offset) => new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + offset)).toISOString().slice(0, 10);
+      // Keep one active agreement even after the fixed demo lease expires.
+      Object.assign(base, { startDate: dateAt(-60), endDate: dateAt(20), actualEndDate: "", extensions: [] });
       backup.data.leases.push({ ...base, id: "example-upcoming", tenantName: "Example Upcoming Tenant", startDate: dateAt(30), endDate: dateAt(90), actualEndDate: "", extensions: [] });
       backup.data.leases.push({ ...base, id: "example-past", tenantName: "Example Past Tenant", startDate: dateAt(-120), endDate: dateAt(-60), actualEndDate: "", extensions: [] });
       for (let index = 0; index < 35; index += 1) backup.data.leases.push({ ...base, id: `example-archive-${index}`, tenantName: `Example Archive ${index}`, startDate: dateAt(-200), endDate: dateAt(-140), actualEndDate: "", extensions: [] });
@@ -1662,6 +1668,7 @@ test("packaged desktop gives each Transactions mode one clear job", async () => 
 
   try {
     await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
 
     const activityTab = page.getByRole("tab", { name: /Activity/ });
@@ -1721,6 +1728,7 @@ test("packaged mileage log saves trips separately and posts a linked monthly exp
   let run = await launchDesktopApp(profilePath);
   try {
     await run.page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await run.page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await run.page.getByRole("tab", { name: /Mileage log/ }).click();
     await run.page.getByLabel("Trip date").fill("2026-08-10");
     await run.page.getByLabel("Destination").fill("Hardware store");
@@ -1742,6 +1750,7 @@ test("packaged mileage log saves trips separately and posts a linked monthly exp
     await run.electronApp.close();
     run = await launchDesktopApp(profilePath);
     await run.page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await run.page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await run.page.getByRole("tab", { name: /Mileage log/ }).click();
     await expect(run.page.getByText("Hardware store · Buy rental supplies")).toBeVisible();
     run.page.once("dialog", (dialog) => dialog.accept());
@@ -2338,6 +2347,7 @@ test("Work Queue reaches every task and confirms a reviewed service-period corre
     const loaded = await page.evaluate(async () => (await window.desktopPersistence.loadAppData()).backup.data.transactions);
     expect(loaded.filter((t) => t.id.startsWith("queue-test-")).length).toBe(25);
     await page.getByRole("button", { name: "Transactions", exact: true }).click();
+    await page.locator("main").getByLabel("Year", { exact: true }).selectOption("2026");
     await page.getByPlaceholder("Search", { exact: true }).fill("unrelated-ledger-search");
     await page.getByRole("button", { name: "Work Queue", exact: true }).click();
     await page.getByRole("button", { name: /^Transactions \(/ }).click();

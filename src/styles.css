@@ -483,6 +483,12 @@ button:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px
   .rt-home-bottom-panels > .rt-home-panel > div { padding-bottom: .375rem; }
 }
 @media (min-width: 1280px) and (max-height: 850px) {
+  .rt-home-overview > :not(:last-child) { margin-bottom: .25rem; }
+  .rt-home-finances { row-gap: .25rem; }
+  .rt-home-stat > button > div { padding-block: .25rem; }
+  .rt-home-stat > button > div > div > div:first-child { min-height: 1rem; }
+  .rt-home-stat > button > div > div > div:first-child > span { display: none; }
+  .rt-home-bottom-panels button { padding-block: .25rem; }
   .rt-dashboard-metrics .line-clamp-2 { -webkit-line-clamp: 1; }
   .rt-home-overview summary > span > span { display: flex; align-items: center; gap: .75rem; }
   .rt-home-main-panels svg[role="img"] { height: 96px; }
