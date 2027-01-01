@@ -18,7 +18,7 @@ const scope = { yearFilter: "2026", todayIso: "2026-12-19", properties: [{ id: p
   propertyNameById: { p: "Duplex" }, units: ["616","614","Shared"].map(name => ({ propertyId, name })),
   leases, usePeriods: periods, taxDayOverrides: {}, snapshotPropertyFilter: "all", snapshotUnitFilter: "all" };
 
-function reports(provisional = false, pending = false) {
+function reports(provisional = false, pending = false, entries = {}) {
   const output: Record<string,string> = {};
   let controls: any;
   function Harness() {
@@ -26,7 +26,7 @@ function reports(provisional = false, pending = false) {
       ...scope, propertyFilter: "all", unitFilter: "all", isTaxActive: true,
       taxSnapshot: { useDays: buildTaxUseDaysSummary(scope), filedAmountOverrides: provisional ?
         { insurance: { estimatedFromEscrow: true, estimatedAmount: 200, rentalUseApplied: true } } : {} },
-      taxFiledAmountOverrides: {}, taxReadinessSummary: {}, assets: [], documents: [], loans: [], loanPayments: [], tenantLedgerEntries: [],
+      taxFiledAmountOverrides: entries, taxReadinessSummary: {}, assets: [], documents: [], loans: [], loanPayments: [], tenantLedgerEntries: [],
       activeTx: ["Taxes","Repairs"].map((category,i) => ({ id: category, type: "Expense", category,
         propertyId, date: "2026-01-01", expenseTiming: pending ? undefined : { state: "paid", actualDate: "2026-01-01" }, amount: i ? 10000.036 : 9889.036 })),
       currency: (n: number) => n.toFixed(2), formatUnitLabel: String, formatPropertyLabel: String,
@@ -40,8 +40,24 @@ function reports(provisional = false, pending = false) {
   controls.exportScheduleEFilledPdf();
   controls.exportScheduleEFormFdf();
   controls.printTaxPacket();
-  return { output, summary: controls.taxReportingSummary };
+  return { output, summary: controls.taxReportingSummary, home: controls.dashboardSchedule };
 }
+
+test("Home planning and filed net stay outside the worksheet, packet and IRS form export", () => {
+  const baseline = reports();
+  const filed = reports(false, false, { "2026|all": { scheduleENet: -705.01 } });
+  const withoutTimestamp = (output: Record<string,string>) => ({
+    ...output, "schedule-e": output["schedule-e"].replace(/^Generated At,[^\n]+$/m, "Generated At"),
+  });
+  assert.deepEqual(withoutTimestamp(filed.output), withoutTimestamp(baseline.output));
+  assert.equal(filed.home.filed, -705.01);
+  assert.deepEqual(filed.summary.filedDifferences, baseline.summary.filedDifferences);
+  assert.equal(reports(false, false, { "2025|all": { scheduleENet: 0 } }).home.filed, null);
+  const pending = reports(false, true);
+  assert.equal(pending.home.planning.totalExpenses, 19889.08);
+  assert.equal(pending.summary.totalExpenses, 0);
+  assert.equal(pending.output["schedule-e-form"], undefined);
+});
 
 test("unknown payment dates block form data and surface on planning outputs", () => {
   const { output, summary } = reports(false, true);

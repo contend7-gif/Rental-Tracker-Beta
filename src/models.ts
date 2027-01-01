@@ -268,6 +268,7 @@ export type Loan = {
   currentBalance: number;
   scheduledPI: number;
   scheduledEscrow: number;
+  escrowSchedule?: { effectiveDate: string; amount: number }[];
   scheduledMortgageInsurance: number;
   defaultExtraPrincipal: number;
   interestYTD: number;

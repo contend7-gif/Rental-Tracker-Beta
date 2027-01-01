@@ -11,7 +11,7 @@ import {
   loanPaymentDraftTotalAmount,
   reconcileLoanPaymentsAgainstSchedule,
 } from "../domain/loans.ts";
-import { addMonths } from "./dateHelpers.js";
+import { loanMonth as addMonths, scheduleEscrowChange, escrowForDate } from "../domain/loanSchedule.ts";
 import { estimatePropertyValueAtDate } from "../features/properties/propertyOperations.js";
 import { loanIdsNeedRepair } from "../store/loanStore.ts";
 
@@ -258,7 +258,25 @@ export function useLoanWorkspaceController({
       return;
     }
 
+    const existing = editingLoanId ? loans.find(row => row.id === editingLoanId) : null;
+    if (editingLoanId && !existing) return setNotice("Reopen the loan before saving.");
+    const changed = existing && (loanDraft.escrowEffectiveDate || loanDraft.newEscrow);
+    let schedule = existing?.escrowSchedule;
+    if (changed) {
+      try {
+        schedule = scheduleEscrowChange(schedule, loanDraft.escrowEffectiveDate, String(loanDraft.newEscrow ?? ""));
+      } catch (error) {
+        setNotice(error.message);
+        return;
+      }
+    }
+    if (existing && !changed && Number(loanDraft.scheduledEscrow) !== Number(existing.scheduledEscrow || 0)) {
+      setNotice("Enter an effective date and new escrow amount for a change to existing terms.");
+      return;
+    }
     actions.addOrUpdateLoan({
+      ...existing,
+      ...(schedule ? { escrowSchedule: schedule } : {}),
       id: editingLoanId || `l${Date.now()}`,
       yearEndReviews: editingLoanId ? loans.find((loan) => loan.id === editingLoanId)?.yearEndReviews || [] : [],
       propertyId,
@@ -273,13 +291,18 @@ export function useLoanWorkspaceController({
       scheduledEscrow: Number(loanDraft.scheduledEscrow || 0),
       scheduledMortgageInsurance: Number(loanDraft.scheduledMortgageInsurance || 0),
       defaultExtraPrincipal: Number(loanDraft.defaultExtraPrincipal || 0),
-      interestYTD: 0,
-      principalYTD: 0,
-      escrowYTD: 0,
+      interestYTD: existing?.interestYTD ?? 0,
+      principalYTD: existing?.principalYTD ?? 0,
+      escrowYTD: existing?.escrowYTD ?? 0,
       nextPayment: loanDraft.nextPayment,
     });
 
-    setNotice(editingLoanId ? "Loan updated." : "Loan added.");
+    if (changed && !editingLoanPaymentId && loanPaymentDraft.loanId === existing.id && !loanPaymentDraft.escrowManual) {
+      const updated = { ...existing, escrowSchedule: schedule };
+      const escrow = escrowForDate(updated, loanPaymentDraft.paymentDate, observedLoanDefaultsById[existing.id]).amount;
+      setLoanPaymentDraft(current => ({ ...current, escrow: String(escrow) }));
+    }
+    setNotice(changed ? "Escrow schedule updated. Saved payments are unchanged." : editingLoanId ? "Loan updated." : "Loan added.");
     try { discardDraft(localStorage, `loan:${editingLoanId || loanDraft.propertyId}`, sessionStorage); }
     catch { setNotice("Loan saved, but its saved draft could not be removed. Discard the draft before starting another edit."); }
     clearLoanDraft(propertyId);
@@ -300,6 +323,10 @@ export function useLoanWorkspaceController({
       currentBalance: String(loan.currentBalance || 0),
       scheduledPI: String(loan.scheduledPI || 0),
       scheduledEscrow: String(loan.scheduledEscrow || 0),
+      escrowSchedule: loan.escrowSchedule || [],
+      escrowEffectiveDate: "",
+      newEscrow: "",
+      latestEscrow: observedLoanDefaultsById[loan.id]?.escrowObservations?.[0],
       scheduledMortgageInsurance: String(loan.scheduledMortgageInsurance || 0),
       defaultExtraPrincipal: String(loan.defaultExtraPrincipal || 0),
       nextPayment: loan.nextPayment || todayIso,
@@ -388,7 +415,7 @@ export function useLoanWorkspaceController({
     }, {
       loanSelectorValue: loanSelectorValueOverride || loanPaymentDraft.loanSelectorValue || String(loan.id ?? ""),
       paymentDate: addMonths(loanPaymentDraft.paymentDate, 1),
-      escrow,
+      escrow: escrowForDate(loan, addMonths(loanPaymentDraft.paymentDate, 1), { scheduledEscrow: escrow }).amount,
       mortgageInsurance,
       extraPrincipal: loan.defaultExtraPrincipal || 0,
     });

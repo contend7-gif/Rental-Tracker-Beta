@@ -8,6 +8,19 @@ export type ReleaseNotesEntry = {
 
 export const RELEASE_NOTES: ReleaseNotesEntry[] = [
   {
+    version: "1.11.20",
+    releaseDate: "2026-12-31",
+    title: "Schedule E estimates, payment review and loan schedules",
+    summary: "Compare planning and paid-date results on Home. Schedule escrow changes without resetting loan totals.",
+    changes: [
+      "Home identifies ledger-date assumptions and pending payment dates. Filed amounts appear only when entered. Planning estimates stay separate from filing and export.",
+      "Review expenses by vendor and month. Check suggested dates against evidence and confirm each payment individually.",
+      "See recorded future bills, remaining payment alerts and the timing basis used in expense reports.",
+      "Edit Loan preserves interest, principal and escrow YTD. Earlier resets are not reconstructed. Set an effective date for new escrow amounts and compare them with recent payments.",
+      "Loan forecasts include February and restore the original payment day after short months.",
+    ],
+  },
+  {
     version: "1.11.19",
     releaseDate: "2026-12-30",
     title: "Cash-basis expense timing and tax snapshots",

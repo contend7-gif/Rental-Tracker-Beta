@@ -1,3 +1,4 @@
+import { homeSchedule } from "./homeSchedule.js";
 import { readinessCounts } from "../features/tax/taxPresentation.js";
 import { useMemo } from "react";
 import { buildTaxLineDetailsCsvRows, buildTaxPacketSummary, buildTaxSummary, roundedMoney } from "../features/tax/taxSummary.js";
@@ -112,6 +113,8 @@ export function useTaxPacketReportingController({
     [taxReportingArgs],
   );
 
+  const dashboardSchedule = useMemo(() => homeSchedule(taxReportingArgs, taxReportingSummary, taxPacketSummary),
+    [taxReportingArgs, taxReportingSummary, taxPacketSummary]);
   const timingNote = "Ordinary expenses use completed payment or merchant charge dates. Unresolved payment dates excluded: " + (taxReportingSummary.timing?.pending || 0) + ".";
   const counts = readinessCounts({ taxPacketSummary, taxReadinessSummary, taxReportingSummary });
   const exportTaxDetailCsv = () => {
@@ -303,6 +306,7 @@ export function useTaxPacketReportingController({
   };
 
   return {
+    dashboardSchedule,
     exportScheduleEFilledPdf,
     exportScheduleEFormFdf,
     exportTaxDetailCsv,

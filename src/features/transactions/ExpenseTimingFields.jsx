@@ -1,4 +1,4 @@
-import { statementSuggestion } from "../../domain/paymentReview.js";
+import { paymentSuggestion } from "../../domain/paymentReview.js";
 import { useState } from "react";
 import { expenseRecognition, isCard, timingError } from "../../domain/expenseTiming.js";
 
@@ -18,7 +18,9 @@ export function ExpenseTimingFields({ form, setForm, todayIso, editing, markEdit
     <legend className="px-1 text-sm font-semibold">Payment timing</legend>
     {editing && timing.originalDateUnclassified && <p className="mb-2 text-amber-800">Original ledger date retained. Check the bill and payment evidence before assigning a payment year.</p>}
     <div className="grid gap-3 sm:grid-cols-2">
-      <label>Payment method<select className={input} value={form.paymentMethod || ""} onChange={e => { markEdited(); setForm({ ...form, paymentMethod: e.target.value }); }}>
+      <label>Payment method<select className={input} value={form.paymentMethod || ""} onChange={e => { markEdited(); setForm({ ...form, paymentMethod: e.target.value,
+        expenseTiming: timing.state === "paid" && isCard(form) !== isCard({ paymentMethod: e.target.value })
+          ? { ...timing, actualDate: undefined } : form.expenseTiming }); }}>
         {[...new Set([form.paymentMethod || "", ...methods])].map(method => <option key={method} value={method}>{method || "Choose method"}</option>)}
       </select></label>
       <label>Payment state<select className={input} value={timing.state} onChange={e => update({ state: e.target.value, actualDate: e.target.value === "paid" ? timing.actualDate : undefined })}>
@@ -42,14 +44,15 @@ export function ExpenseTimingFields({ form, setForm, todayIso, editing, markEdit
 export function TimingReviewEditor({ txn, todayIso, save, bankRows }) {
   const [draft, setDraft] = useState(null);
   if (!draft) return <button type="button" className="mt-2 font-semibold text-blue-800 underline" onClick={() => setDraft(txn)}>Review payment timing</button>;
-  const suggestion = statementSuggestion(txn, bankRows, todayIso);
+  const suggestion = paymentSuggestion(txn, bankRows, todayIso);
   return <div>
     {suggestion && <div className="mt-2 rounded bg-blue-50 p-2">
-      <strong>Linked bank statement</strong> {suggestion.date} | ${Math.abs(suggestion.amount).toFixed(2)} | {suggestion.description}
-      <p>Check the posting date against payment evidence. Merchant charges can post in a later year.</p>
+      <strong>{suggestion.confirmation ? "Completed confirmation" : "Linked bank statement"}</strong> {suggestion.date} | ${Math.abs(suggestion.amount ?? txn.amount).toFixed(2)} | {suggestion.description}
+      <p>{suggestion.confirmation ? "Verify this date against the linked confirmation before saving." :
+        "Check the posting date against payment evidence. Merchant charges can post in a later year."}</p>
       {suggestion.canPrefill && draft.paymentMethod === txn.paymentMethod && <button type="button" className="font-semibold text-blue-800 underline"
         onClick={() => setDraft({ ...draft, expenseTiming: { ...draft.expenseTiming, originalDateUnclassified: !txn.expenseTiming || txn.expenseTiming.originalDateUnclassified, state: "paid", actualDate: suggestion.date } })}>
-        Preview statement date as payment
+        {suggestion.confirmation ? "Preview confirmation date" : "Preview statement date as payment"}
       </button>}
     </div>}
     <ExpenseTimingFields form={draft} setForm={setDraft} todayIso={todayIso} editing markEdited={() => {}} />

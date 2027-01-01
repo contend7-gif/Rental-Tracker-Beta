@@ -7,6 +7,7 @@ import type {
   Transaction,
 } from "../models.ts";
 import type { LeaseAutomationReminder } from "./leaseAutomation.ts";
+import { futureBillEvidence } from "./recurringExpenseChecks.ts";
 import type { RecurringExpenseCheck } from "./recurringExpenseChecks.ts";
 import { recurringBillCycles } from "./recurringBillMatches.ts";
 import { buildUtilityBillComparisons, type UtilityBillComparison } from "./utilityBillComparisons.ts";
@@ -15,6 +16,12 @@ import { isValidIsoDate } from "./isoDate.ts";
 import type { OperationsFollowUpRecord } from "../store/appSettings.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function futureBillNote(bills: RecurringExpenseCheck["futureBills"]) {
+  if (!bills?.length) return "";
+  return bills.map(bill => "Future bill recorded " + bill.date + " ($" + bill.amount.toFixed(2) + "). " + bill.payment + ".").join(" ") +
+    " This reminder uses entries dated through today. Check the recorded bill before adding another.";
+}
 
 export type OperationsCalendarSource =
   | "rent"
@@ -310,16 +317,21 @@ export function buildOperationsCalendarItems(args: {
     const visibleCycles = cycles.length ? [...cycles.filter(cycle => cycle.status === "recorded").slice(-1), ...cycles.filter(cycle => cycle.status !== "recorded")] : [{ date: template.nextDueDate }];
     visibleCycles.forEach(cycle => {
     const matched = "status" in cycle ? cycle : null;
+    const future = template.type === "Expense" && args.todayIso && matched?.status !== "recorded"
+      ? futureBillEvidence((args.transactions || []).filter(tx => tx.propertyId === template.propertyId &&
+          tx.unit === template.unit && tx.category === template.category && (tx.recurringTemplateId === template.id ||
+          (!tx.recurringTemplateId && template.description && tx.description?.trim().toLowerCase() === template.description.trim().toLowerCase()))),
+        cycle.date, args.todayIso, template.frequency === "Weekly" ? 2 : 7) : [];
     items.push({
       id: `recurring:${template.id}:${cycle.date}`,
       source: "recurring",
       sourceRecordId: template.id,
       date: cycle.date,
       title: template.description,
-      detail: `${template.frequency} recurring ${template.type.toLowerCase()} | ${template.category}${matched ? matched.status === "recorded" ? " | Existing entry recorded" : matched.status === "expected" ? " | Next expected cycle" : " | Check existing entries before posting" : ""}`,
+      detail: futureBillNote(future) || `${template.frequency} recurring ${template.type.toLowerCase()} | ${template.category}${matched ? matched.status === "recorded" ? " | Existing entry recorded" : matched.status === "expected" ? " | Next expected cycle" : " | Check existing entries before posting" : ""}`,
       recurringStatus: matched?.status,
       matchCandidateIds: matched?.records.filter(tx => !tx.recurringTemplateId).map(tx => tx.id),
-      evidence: matched ? { reason: matched.reason, records: matched.records.map(tx => ({ id: tx.id, date: tx.date, amount: tx.amount })) } : undefined,
+      evidence: matched ? { reason: futureBillNote(future) || matched.reason, records: [...future, ...matched.records].map(tx => ({ id: tx.id, date: tx.date, amount: tx.amount })) } : undefined,
       propertyId: template.propertyId,
       unit: template.unit,
       priority: matched?.status === "expected" || matched?.status === "recorded" ? "normal" : template.reviewRequired ? "high" : "normal",
@@ -339,11 +351,11 @@ export function buildOperationsCalendarItems(args: {
       date: check.reviewDate,
       expectedDate: check.expectedDate,
       title: `${upcoming ? "Expected monthly expense" : "Review monthly expense"}: ${check.vendor}`,
-      detail: (upcoming ? `Next bill estimated around ${check.expectedDate}; confirm the actual bill and due date.`
+      detail: futureBillNote(check.futureBills) || (upcoming ? `Next bill estimated around ${check.expectedDate}; confirm the actual bill and due date.`
         : `No matching entry found around ${check.expectedDate}. Review the records before deciding whether anything is missing.`) + amountDetail,
       evidence: {
-        reason: `${check.occurrenceCount} recorded dates show a monthly pattern in ${check.category}. Last recorded ${check.lastRecordedDate}; estimated next date ${check.expectedDate}. Review starts ${check.reviewDate}. This estimate does not establish an unpaid bill.`,
-        records: check.supportingRecords || [],
+        reason: futureBillNote(check.futureBills) || `${check.occurrenceCount} recorded dates show a monthly pattern in ${check.category}. Last recorded ${check.lastRecordedDate}; estimated next date ${check.expectedDate}. Review starts ${check.reviewDate}. This estimate does not establish an unpaid bill.`,
+        records: [...(check.futureBills || []), ...(check.supportingRecords || [])],
       },
       propertyId: check.propertyId,
       unit: check.unit,

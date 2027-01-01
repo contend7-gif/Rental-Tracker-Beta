@@ -1,3 +1,4 @@
+import { ledgerTimingLabel } from "../../domain/expenseTiming.js";
 import { SavedViews, useListPreference } from "../shared/SavedViews.jsx";
 import { TransactionActivityRow } from "./TransactionActivityRow.jsx";
 import { TransactionTable, OPTIONAL_TRANSACTION_COLUMNS } from "./TransactionTable.jsx";
@@ -114,7 +115,7 @@ export function LedgerWorkspace({
   transactionReviewById,
   transactionReviewInbox,
   startCreateAssetFromTransaction,
-  todayIso,
+  todayIso, escrowDisbursements,
   useTransactionDatesAsServicePeriods,
   workspaceFocus,
   updateBankReconciliationDraft,
@@ -230,15 +231,17 @@ export function LedgerWorkspace({
       includeFuture: summaryView === "full_year",
       todayIso,
     });
+    const expenseBasis = ledgerTimingLabel(ledgerTransactions, { todayIso, escrowDisbursements,
+      endDate: summaryView === "full_year" ? undefined : todayIso });
     const summaryModeHelper = summaryView === "full_year" ? "Includes future-dated transactions" : "Posted to date only";
 
     return [
       { label: "Income", value: currency(summary.income), helper: summaryModeHelper, tone: "text-emerald-700", icon: Banknote, iconTone: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-      { label: "Expenses", value: currency(summary.expenses), helper: summaryModeHelper, tone: "text-rose-700", icon: WalletCards, iconTone: "border-rose-200 bg-rose-50 text-rose-700" },
-      { label: "Net cashflow", value: currency(summary.netCashflow), helper: summaryModeHelper, tone: summary.netCashflow >= 0 ? "text-emerald-700" : "text-rose-700", icon: ArrowLeftRight, iconTone: summary.netCashflow >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700" },
+      { label: "Expenses", value: currency(summary.expenses), helper: expenseBasis, tone: "text-rose-700", icon: WalletCards, iconTone: "border-rose-200 bg-rose-50 text-rose-700" },
+      { label: "Net cashflow", value: currency(summary.netCashflow), helper: expenseBasis, tone: summary.netCashflow >= 0 ? "text-emerald-700" : "text-rose-700", icon: ArrowLeftRight, iconTone: summary.netCashflow >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700" },
       { label: "Transactions", value: summary.transactionCount, helper: summaryModeHelper, icon: FileSearch, iconTone: "border-blue-200 bg-blue-50 text-blue-700" },
     ];
-  }, [currency, ledgerTransactions, summaryView, todayIso]);
+  }, [currency, ledgerTransactions, summaryView, todayIso, escrowDisbursements]);
   const workspaceModes = buildTransactionWorkspaceModes({
     mileageCount: mileageEntries.filter((entry) => entry.date?.startsWith(yearFilter) && (propertyFilter === "all" || entry.propertyId === propertyFilter) && (unitFilter === "all" || entry.unit === unitFilter)).length
       + transactions.filter((transaction) => transaction.status === "active" && transaction.category === "Auto and travel" && Number(transaction.mileageMiles) > 0 && !transaction.mileageEntryIds?.length && transaction.date?.startsWith(yearFilter) && (propertyFilter === "all" || transaction.propertyId === propertyFilter) && (unitFilter === "all" || transaction.unit === unitFilter)).length,
@@ -412,7 +415,7 @@ export function LedgerWorkspace({
           </div>
           {showFutureNotice ? (
             <div className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Future-dated transactions are in the selected year but occur after the current as-of date. They remain visible in Full-year view and may be excluded from posted-to-date cashflow.
+              Future-dated entries are recorded in the ledger. Full-year totals include them. Posted-to-date totals exclude them. A recorded bill does not confirm payment.
             </div>
           ) : null}
           <div className="rt-ledger-filter-fields grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,2fr)_1fr_1fr_1fr_auto]">

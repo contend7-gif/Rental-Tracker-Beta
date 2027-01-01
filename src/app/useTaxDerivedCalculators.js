@@ -8,7 +8,7 @@ import {
 import { deriveObservedLoanDefaults, loanIdsMatch } from "../domain/loans.ts";
 
 export function useTaxDerivedCalculators({
-  leases,
+  leases, todayIso,
   loanById,
   loanPayments,
   loans,
@@ -84,12 +84,12 @@ export function useTaxDerivedCalculators({
           loan.id,
           deriveObservedLoanDefaults(
             loan,
-            loanPayments.filter((payment) => loanIdsMatch(payment.loanId, loan.id)),
+            loanPayments.filter((payment) => loanIdsMatch(payment.loanId, loan.id) && (!todayIso || payment.paymentDate <= todayIso)),
             effectiveLoanPaymentDeductibleInterest,
           ),
         ]),
       ),
-    [loans, loanPayments, loanById, usePeriods, leases, units],
+    [loans, loanPayments, loanById, usePeriods, leases, units, todayIso],
   );
 
   return {

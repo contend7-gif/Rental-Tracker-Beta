@@ -1,3 +1,4 @@
+import { escrowForDate } from "../loanSchedule.ts";
 import type { Loan, UsePeriod, Lease, Unit } from "../../models.ts";
 import { matchesPropertyScope, monthDifference, amortizedPayment, clampPct, addMonths } from "./shared.ts";
 import { loanBreakdown, getRentalUsePctForDate } from "../accounting.ts";
@@ -13,7 +14,7 @@ export function currentAdjustedDebtService(args: {
 }) {
   const fullDebtService = args.loans
     .filter((loan) => matchesPropertyScope(loan.propertyId, args.scopePropertyId))
-    .reduce((sum, loan) => sum + loanBreakdown(loan).totalMonthlyPayment, 0);
+    .reduce((sum, loan) => sum + loanBreakdown(loan, args.today).totalMonthlyPayment, 0);
 
   const adjustedDebtService = args.loans
     .filter((loan) => matchesPropertyScope(loan.propertyId, args.scopePropertyId))
@@ -27,7 +28,7 @@ export function currentAdjustedDebtService(args: {
         units: args.units,
         fallbackOwnerUsePct: 0,
       });
-      return sum + (loanBreakdown(loan).totalMonthlyPayment * rentalUsePct);
+      return sum + (loanBreakdown(loan, args.today).totalMonthlyPayment * rentalUsePct);
     }, 0);
 
   return {
@@ -99,7 +100,7 @@ export function buildPlanningFinancingComparison(args: {
   const refiRatePct = Number(args.exitPlan?.targetRatePct || weightedCurrentRatePct || 0);
   const refiTermYears = Math.max(1, Number(args.exitPlan?.termYears || 30));
   const refiBalance = Math.max(0, totalBalance + Number(args.exitPlan?.cashOutAmount || 0));
-  const currentCarryCostsMonthly = scopedLoans.reduce((sum, loan) => sum + Number(loan.scheduledEscrow || 0) + Number(loan.scheduledMortgageInsurance || 0), 0);
+  const currentCarryCostsMonthly = scopedLoans.reduce((sum, loan) => sum + escrowForDate(loan, args.today).amount + Number(loan.scheduledMortgageInsurance || 0), 0);
   const refiFullMonthlyOutlay = amortizedPayment(refiBalance, refiRatePct, refiTermYears) + currentCarryCostsMonthly;
   const refiPlanningMonthlyOutlay = refiFullMonthlyOutlay * clampPct(Number(args.summary.currentRentalUsePct || 1));
   const refiPayoffMonths = refiTermYears * 12;

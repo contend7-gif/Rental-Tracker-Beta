@@ -143,3 +143,16 @@ test("a matching bill reassigned from Shared to a unit does not create a missing
   }
   assert.equal(buildRecurringExpenseChecks({ transactions: transactions.map((transaction) => ({ ...transaction, unit: transaction.unit === "Shared" ? "616" : "614" })), todayIso: "2026-10-03" }).length, 1);
 });
+
+test("future bills explain the reminder without changing the historical estimate or verifying payment", () => {
+  const transactions = [expense("a","2026-05-05"),expense("b","2026-06-05"),expense("c","2026-07-05"),
+    expense("future","2026-08-06",{ amount: 120 }), expense("other","2026-08-05",{ unit: "Other" })];
+  const original = structuredClone(transactions);
+  const checks = buildRecurringExpenseChecks({ transactions, todayIso: "2026-07-25", lookAheadDays: 30 });
+  assert.equal(checks[0].estimatedAmount,100);
+  assert.deepEqual(checks[0].futureBills?.map(row => row.id), ["future"]);
+  const item = buildOperationsCalendarItems({ recurringExpenseChecks: checks })[0];
+  assert.match(item.detail,/Future bill recorded 2026-08-06.*120.00.*Payment unconfirmed.*through today/);
+  assert.equal(item.evidence?.records[0].id, "future");
+  assert.deepEqual(transactions, original);
+});

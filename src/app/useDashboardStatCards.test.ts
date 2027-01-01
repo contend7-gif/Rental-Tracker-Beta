@@ -23,7 +23,7 @@ test("dashboard Schedule E card uses Tax Center net rental income/loss", () => {
 
   const scheduleECard = cards.find((card) => card.id === "scheduleE");
   assert.equal(scheduleECard?.value, "$750.00");
-  assert.equal(scheduleECard?.subtitle, "Tax Center estimate");
+  assert.equal(scheduleECard?.subtitle, "Preliminary");
 });
 
 test("dashboard Schedule E allocates shared Tax Center details to the selected unit", () => {

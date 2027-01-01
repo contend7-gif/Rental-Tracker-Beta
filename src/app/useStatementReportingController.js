@@ -1,3 +1,4 @@
+import { ledgerTimingLabel } from "../domain/expenseTiming.js";
 import { useEffect, useMemo } from "react";
 import {
   buildEffectiveOwnerContact,
@@ -20,7 +21,7 @@ import {
 } from "../domain/reporting.ts";
 
 export function useStatementReportingController({
-  activeTx,
+  activeTx, escrowDisbursements,
   addAuditEntry,
   appSettings,
   buildPrintableStatementHtml,
@@ -435,7 +436,8 @@ export function useStatementReportingController({
           contentHtml: `<div class="note-box">${escapeHtml(payload.note)}</div>`,
         }] : []),
       ],
-      footerNote: "NOI equals income minus operating expenses. Cash flow subtracts CapEx and debt service from NOI.",
+      footerNote: ledgerTimingLabel(activeTx, { todayIso, escrowDisbursements, propertyFilter, unitFilter, ...ownerStatementRange }) +
+        ". Recorded expenses include unconfirmed bills. NOI equals income minus operating expenses. Cash flow subtracts CapEx and debt service from NOI.",
     });
 
     return {

@@ -75,3 +75,14 @@ test("generation scans later cycles for possible existing bills instead of dupli
   assert.equal(actions.materializeRecurringTransactions("2026-11-21"), 0);
   assert.equal(transactions.length, 1); assert.equal(templates[0].nextDueDate, "2026-10-05");
 });
+
+test("future entries explain the saved rule reminder and keep payment status separate", () => {
+  const tx = bill({ recurringTemplateId: rule.id, expenseTiming: { state: "scheduled", scheduledDate: "2026-10-09" } });
+  const [item] = buildOperationsCalendarItems({ recurringTemplates: [rule], transactions: [tx], todayIso: "2026-10-01" });
+  assert.equal(item.recurringStatus, "expected");
+  assert.match(item.detail, /Future bill recorded.*Scheduled 2026-10-09, payment unconfirmed/);
+  assert.equal(item.evidence?.records[0].id, tx.id);
+  const [early] = buildOperationsCalendarItems({ recurringTemplates: [rule], transactions: [
+    { ...tx, expenseTiming: { state: "paid", actualDate: "2026-09-30" } }], todayIso: "2026-10-01" });
+  assert.match(early.detail, /Paid 2026-09-30/);
+});

@@ -150,7 +150,7 @@ function weightedLoanPaymentRentalUsePct(payments = [], getRentalUsePct, amountS
 
 export function compareFiledAmounts(computed = {}, filedAmounts = {}, tolerance = 5) {
   return Object.entries(filedAmounts || {})
-    .filter(([, value]) => value !== "" && value != null && Number.isFinite(Number(value)))
+    .filter(([field, value]) => field !== "scheduleENet" && value !== "" && value != null && Number.isFinite(Number(value)))
     .map(([field, value]) => {
       const computedField = field === "taxes" ? "propertyTaxes" : field;
       const computedAmount = money(computed[computedField]);

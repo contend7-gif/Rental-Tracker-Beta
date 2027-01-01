@@ -1,3 +1,4 @@
+import { escrowForDate } from "../../domain/loanSchedule.ts";
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,11 +25,14 @@ export function LoanPaymentEntryPanel({
   setLoanPaymentDraft,
   setLoanPaymentDraftTotalInput,
   visibleLoans,
-  effectiveLoanForDraft,
+  effectiveLoanForDraft, observedLoanDefaultsById,
 }) {
   const loanOptions = buildLoanSelectorOptions(visibleLoans);
   const selectedOption = loanOptions.find((option) => option.value === loanPaymentDraft.loanSelectorValue)
     || loanOptions.find((option) => String(option.loan.id ?? "") === String(loanPaymentDraft.loanId ?? ""));
+  const selectedLoan = selectedOption?.loan;
+  const defaults = observedLoanDefaultsById?.[selectedLoan?.id];
+  const escrowDefault = escrowForDate(selectedLoan || {}, loanPaymentDraft.paymentDate, defaults);
   const selectedLoanValue = selectedOption?.value || "";
   const [activeLoanSelectorValue, setActiveLoanSelectorValue] = useState(selectedLoanValue);
   const activeLoanValue = loanOptions.some((option) => option.value === activeLoanSelectorValue)
@@ -123,6 +127,8 @@ export function LoanPaymentEntryPanel({
             setLoanPaymentDraft({
               ...loanPaymentDraft,
               paymentDate: e.target.value,
+              escrow: editingLoanPaymentId || loanPaymentDraft.escrowManual || !e.target.value ? loanPaymentDraft.escrow
+                : String(escrowForDate(loan || {}, e.target.value, defaults).amount),
               interest: String(calc.interest),
               principal: String(calc.principal),
             });
@@ -131,7 +137,7 @@ export function LoanPaymentEntryPanel({
       )}
       {field("Interest", <Input type="number" value={loanPaymentDraft.interest} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, interest: e.target.value })} />)}
       {field("Principal", <Input type="number" value={loanPaymentDraft.principal} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, principal: e.target.value })} />)}
-      {field("Escrow deposit", <Input type="number" value={loanPaymentDraft.escrow} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, escrow: e.target.value })} />)}
+      {field("Escrow deposit", <Input type="number" value={loanPaymentDraft.escrow} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, escrow: e.target.value, escrowManual: true })} />)}
       {field("Mortgage insurance / PMI", <Input type="number" value={loanPaymentDraft.mortgageInsurance} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, mortgageInsurance: e.target.value })} />)}
       {field("Extra principal (not deductible)", <Input type="number" value={loanPaymentDraft.extraPrincipal} onChange={(e) => setLoanPaymentDraft({ ...loanPaymentDraft, extraPrincipal: e.target.value })} />)}
       {field(
@@ -161,6 +167,11 @@ export function LoanPaymentEntryPanel({
         />,
         { hint: "Enter the full payment and the app will backfill extra principal after recorded interest, scheduled principal, escrow deposit, and PMI." },
       )}
+      <div className="text-xs text-slate-600 md:col-span-3">
+        {editingLoanPaymentId ? "Editing a saved payment. Its escrow is retained unless you edit it." :
+          loanPaymentDraft.escrowManual ? "Manual escrow amount for this payment." : "Escrow deposit default."}
+        {" "}{escrowDefault.source} | ${escrowDefault.amount.toFixed(2)} (PMI separate)
+      </div>
       <div className="md:col-span-3">
         <div className="flex flex-wrap gap-2">
           <Button

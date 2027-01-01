@@ -176,7 +176,7 @@ export function OperationsCalendarWorkspace({
   setView,
   todayIso,
   tenantLedgerEntries,
-  transactions,
+  transactions, escrowDisbursements,
   unitFilter,
   workOrders,
   openLease,
@@ -440,7 +440,7 @@ export function OperationsCalendarWorkspace({
       </Card>
 
       {workspaceMode === "close" ? (
-        <MonthlyClosePanel
+        <MonthlyClosePanel escrowDisbursements={escrowDisbursements}
           appSettings={appSettings}
           backupValidationResult={backupValidationResult}
           bankImportUnmatchedRows={bankImportUnmatchedRows}

@@ -465,7 +465,7 @@ export function TaxWorkspace({
       <CardContent className="space-y-4 !p-4">
         {timing && <section aria-label="Cash-basis expense timing" className="rounded-xl border bg-slate-50 p-3 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><strong>Cash-basis expense timing</strong><span>{timing.pending} payment {timing.pending === 1 ? "date" : "dates"} to review</span></div>
-          <p className="mt-1 text-xs">Ordinary expense allocations by payment or merchant charge date <strong>{currency(timing.cash)}</strong>. By original ledger date <strong>{currency(timing.ledger)}</strong>. This comparison excludes mileage, capital assets and separate loan calculations. Filed amounts remain separate.</p>
+          <p className="mt-1 text-xs">Unknown payment dates excluded. Ordinary expense allocations by payment or merchant charge date <strong>{currency(timing.cash)}</strong>. By original ledger date <strong>{currency(timing.ledger)}</strong>. This comparison excludes mileage, capital assets and separate loan calculations. Filed amounts remain separate.</p>
           {timing.items.length > 0 && <details className="mt-2"><summary className="cursor-pointer font-medium text-blue-800">Review excluded and cross-year bills ({timing.items.length})</summary>
             <p className="my-2 text-xs">Check historical dates against evidence. A scheduled payment alone is excluded. Open a bill to review it before editing.</p>
             {timing.comparison?.map(line => <p key={line.label}>{line.label} by ledger date {currency(line.before)}, by payment date {currency(line.after)}</p>)}
@@ -657,6 +657,18 @@ export function TaxWorkspace({
                   </span>
                 </summary>
                 <div className="border-t border-amber-200 bg-white p-3">
+                  <form key={yearFilter + "|" + carryoverScope + "|" + taxFiledAmountOverrideInput?.scheduleENet}
+                    className="mb-3 flex flex-wrap items-center gap-2 text-sm" onSubmit={event => {
+                      event.preventDefault();
+                      setTaxFiledAmountOverride(carryoverScope, "scheduleENet", event.currentTarget.elements.namedItem("filedNet").value);
+                    }}>
+                    <label>Filed Schedule E net for {yearFilter} | {formatPropertyLabel(carryoverScope)} (all units)
+                      <input name="filedNet" className="ml-2 rounded border p-2" type="number" step="0.01"
+                        defaultValue={taxFiledAmountOverrideInput?.scheduleENet ?? ""} placeholder="No filed amount" />
+                    </label>
+                    <button type="submit" className="font-semibold text-teal-800">Save filed net</button>
+                    <p className="w-full text-xs">Use a negative amount for a loss. Save a blank field to clear. This comparison does not change calculated amounts or exports.</p>
+                  </form>
                   <ComputedVsFiledPanel carryoverScope={carryoverScope} currency={currency} rows={taxReportingSummary?.computedFiledRows || []} setTaxFiledAmountOverrideNote={setTaxFiledAmountOverrideNote} />
                 </div>
               </details>
@@ -753,7 +765,7 @@ export function TaxWorkspace({
                 <div className="text-base font-semibold text-slate-900">Schedule E summary</div>
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center justify-between gap-3"><span className="text-slate-600">Total income</span><span className="font-semibold text-slate-900">{currency(taxReportingSummary?.totalIncome || 0)}</span></div>
-                  <div className="flex items-center justify-between gap-3"><span className="text-slate-600">Total expenses</span><span className="font-semibold text-rose-700">{currency(taxReportingSummary?.totalExpenses || 0)}</span></div>
+                  <div className="flex items-center justify-between gap-3"><span className="text-slate-600">Total expenses (paid dates + adjustments, payment dates to review {timing?.pending ?? 0})</span><span className="font-semibold text-rose-700">{currency(taxReportingSummary?.totalExpenses || 0)}</span></div>
                   <div className="flex items-center justify-between gap-3"><span className="text-slate-600">Net rental income (loss)</span><span className={`font-semibold ${scheduleLineAmountTone({ type: "expense" }, taxReportingSummary?.netRentalIncomeLoss || 0)}`}>{currency(taxReportingSummary?.netRentalIncomeLoss || 0)}</span></div>
                   <div className="flex items-center justify-between gap-3"><span className="text-slate-600">Net before passive limitation</span><span className={`font-semibold ${scheduleLineAmountTone({ type: "expense" }, taxReportingSummary?.netRentalIncomeLoss || 0)}`}>{currency(taxReportingSummary?.netRentalIncomeLoss || 0)}</span></div>
                 </div>

@@ -1,3 +1,5 @@
+import { loanMonth as addMonths, escrowForDate } from "./loanSchedule.ts";
+import { isValidIsoDate } from "./isoDate.ts";
 import { deductibleMortgageInterest } from "./accounting.ts";
 import { toLocalIsoDate } from "../lib/localDate.ts";
 
@@ -5,11 +7,7 @@ function monthKey(dateStr: string) {
   return String(dateStr || "").slice(0, 7);
 }
 
-function addMonths(dateStr: string, monthsToAdd: number) {
-  const date = new Date(dateStr);
-  date.setMonth(date.getMonth() + monthsToAdd);
-  return date.toISOString().slice(0, 10);
-}
+
 
 function daysBetween(dateA: string, dateB: string) {
   const a = new Date(dateA);
@@ -79,7 +77,7 @@ export function findLoanBySelectorValue(options: Array<{ loan: Record<string, un
   return options.find((option) => option.value === selectorValue)?.loan;
 }
 
-export function projectedAmortizationRows(loanInput: Record<string, unknown>, months = 24) {
+export function projectedAmortizationRows(loanInput: Record<string, unknown>, months = 24, defaults: Record<string, unknown> = {}) {
   const loan = normalizeLoan(loanInput);
   const rows = [];
   let balance = Number(loan.currentBalance || 0);
@@ -99,6 +97,7 @@ export function projectedAmortizationRows(loanInput: Record<string, unknown>, mo
     rows.push({
       paymentDate,
       month: monthKey(paymentDate),
+      projectedEscrow: escrowForDate(loan, paymentDate, defaults).amount,
       beginningBalance: Math.round((balance + principal) * 100) / 100,
       projectedInterest: Math.round(interest * 100) / 100,
       projectedPrincipal: Math.round(principal * 100) / 100,
@@ -308,7 +307,7 @@ export function deriveObservedLoanDefaults(
   getDeductibleInterest = (payment: Record<string, unknown>) => Number(payment.deductibleInterest || 0),
 ) {
   const groups = groupLoanPaymentsForDisplay(loanPayments, getDeductibleInterest);
-  const latestObservedGroup = groups.find((group) =>
+  const observations = groups.filter((group) =>
     group.entries.some((payment) =>
       Number(payment.interest || 0) > 0 ||
       Number(payment.escrow || 0) > 0 ||
@@ -316,18 +315,26 @@ export function deriveObservedLoanDefaults(
     ),
   );
 
+  const latestObservedGroup = observations[0];
+  const escrowObservations = observations.map(group => ({ date: group.paymentDate, amount: group.summary.escrow }));
   if (!latestObservedGroup) {
     return {
-      scheduledEscrow: Number(loan.scheduledEscrow || 0),
+      escrowObservations,
+      scheduledEscrow: escrowForDate(loan, String(loan.nextPayment || toLocalIsoDate())).amount,
       scheduledMortgageInsurance: Number(loan.scheduledMortgageInsurance || 0),
       nextPayment: String(loan.nextPayment || toLocalIsoDate()),
     };
   }
 
+  const scheduled = String(loan.nextPayment || "");
+  const nextPayment = isValidIsoDate(scheduled) && scheduled > latestObservedGroup.paymentDate
+    ? scheduled
+    : addMonths(latestObservedGroup.paymentDate, 1);
   return {
-    scheduledEscrow: Number(latestObservedGroup.summary.escrow || 0),
+    escrowObservations,
+    scheduledEscrow: escrowForDate(loan, nextPayment, { escrowObservations }).amount,
     scheduledMortgageInsurance: Number(latestObservedGroup.summary.mortgageInsurance || 0),
-    nextPayment: addMonths(latestObservedGroup.paymentDate, 1),
+    nextPayment,
   };
 }
 
@@ -338,14 +345,15 @@ export function buildLoanPaymentDraft(
   overrides: Record<string, unknown> = {},
 ) {
   const calc = projectedCurrentPaymentComponents(loan || {});
+  const paymentDate = String(overrides.paymentDate ?? defaultLoanPaymentDate(observedDefaults.nextPayment || loan?.nextPayment || todayIso, todayIso));
   const loanId = String(overrides.loanId ?? loan?.id ?? "");
   return {
     loanId,
     loanSelectorValue: String(overrides.loanSelectorValue ?? loanId),
-    paymentDate: overrides.paymentDate ?? defaultLoanPaymentDate(observedDefaults.nextPayment || loan?.nextPayment || todayIso, todayIso),
+    paymentDate,
     interest: String(overrides.interest ?? calc.interest ?? 0),
     principal: String(overrides.principal ?? calc.principal ?? 0),
-    escrow: String(overrides.escrow ?? observedDefaults.scheduledEscrow ?? loan?.scheduledEscrow ?? 0),
+    escrow: String(overrides.escrow ?? escrowForDate(loan || {}, paymentDate, observedDefaults).amount),
     mortgageInsurance: String(overrides.mortgageInsurance ?? observedDefaults.scheduledMortgageInsurance ?? loan?.scheduledMortgageInsurance ?? 0),
     extraPrincipal: String(overrides.extraPrincipal ?? loan?.defaultExtraPrincipal ?? 0),
   };

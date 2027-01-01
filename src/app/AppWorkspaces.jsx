@@ -698,6 +698,8 @@ export function AppWorkspaces(props) {
       {view === "dashboard" && (
         <DashboardWorkspace
           {...commonProps}
+          escrowDisbursements={props.paymentReview?.escrowDisbursements}
+          scheduleReviewed={props.paymentReview?.scheduleReviewed}
           daysUntil={daysUntil}
           getLeaseExpirationPill={getLeaseExpirationPill}
           leaseExpirationToneClass={leaseExpirationToneClass}
@@ -723,6 +725,7 @@ export function AppWorkspaces(props) {
       {view === "ledger" && (
         <LedgerWorkspace
           {...ledgerWorkspaceProps}
+          escrowDisbursements={props.paymentReview?.escrowDisbursements}
           openReviewCenter={() => setView("review")}
         />
       )}
@@ -732,7 +735,7 @@ export function AppWorkspaces(props) {
           {...reviewWorkspaceProps}
         />
       )}
-      {view === "operations" && <OperationsCalendarWorkspace {...commonProps} />}
+      {view === "operations" && <OperationsCalendarWorkspace {...commonProps} escrowDisbursements={props.paymentReview?.escrowDisbursements} />}
       {view === "activity" && <ActivityWorkspace {...commonProps} />}
       {view === "properties" && (
         <PropertiesWorkspace

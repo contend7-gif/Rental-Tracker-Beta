@@ -1,4 +1,4 @@
-import { cashRows } from "../domain/expenseTiming.js";
+import { cashRows, timingReview } from "../domain/expenseTiming.js";
 import { roundedMoney } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo, useState } from "react";
 import { allocateAmountToYearByServicePeriod, getRentalUsePctForDate } from "../domain/accounting.ts";
@@ -186,7 +186,8 @@ export function useTaxWorkspaceController({
   const setTaxFiledAmountOverride = (scopeProperty, field, value) => {
     const key = buildTaxFiledAmountScopeKey(scopeProperty);
     const parsed = value === "" ? "" : Number(value);
-    if (parsed !== "" && (!Number.isFinite(parsed) || parsed < 0)) return;
+    if (field === "scheduleENet" && !requirePermission("create_edit_records", "Editing filed amounts is restricted.")) return;
+    if (parsed !== "" && (!Number.isFinite(parsed) || (field !== "scheduleENet" && parsed < 0))) return;
     setTaxFiledAmountOverrides((prev) => {
       const nextFieldValues = {
         ...(isRecord(prev[key]) ? prev[key] : {}),
@@ -707,6 +708,8 @@ export function useTaxWorkspaceController({
 
     const net = roundedMoney(roundedMoney(grossRent) - opExp - roundedMoney(deductibleLoanInterest) - roundedMoney(depreciation));
     return {
+      paymentDatesPending: timingReview(activeTx.filter(tx => snapshotUnitFilter === "all" || tx.unit === snapshotUnitFilter),
+        { yearFilter, propertyFilter: snapshotPropertyFilter, todayIso, escrowDisbursements }).pending,
       metrics: {
         grossRent: roundedMoney(grossRent),
         opExp: roundedMoney(opExp),
@@ -988,6 +991,7 @@ export function useTaxWorkspaceController({
     const summaryRows = [
       ["Gross rent", currency(snapshot.metrics.grossRent)],
       ["Operating expenses (deductible)", currency(snapshot.metrics.opExp)],
+      ["Paid dates + adjustments. Payment dates to review", String(snapshot.paymentDatesPending)],
       ["Deductible mortgage interest", currency(snapshot.metrics.deductibleLoanInterest)],
       ["De minimis expenses deducted", currency(snapshot.deMinimis.appliedDeductibleTotal)],
       ["Depreciation estimate", currency(snapshot.metrics.depreciation)],

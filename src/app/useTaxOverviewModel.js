@@ -1,4 +1,4 @@
-import { cashRows } from "../domain/expenseTiming.js";
+import { cashRows, timingReview } from "../domain/expenseTiming.js";
 import { incomeLineForTransaction } from "../features/tax/taxSummary.js";
 import { useEffect, useMemo } from "react";
 import { buildDashboardFiltersSummary, buildTrendDescriptor } from "../store/dashboardContext.ts";
@@ -248,6 +248,8 @@ export function useTaxOverviewModel({
 
   const taxReviewCpaNotes = useMemo(() => {
     if (!isTaxActive) return "";
+    const timing = timingReview(activeTx.filter(tx => unitFilter === "all" || tx.unit === unitFilter),
+      { yearFilter, propertyFilter, todayIso, escrowDisbursements });
     const totalFlagged = taxReviewSections.reduce((sum, section) => sum + section.flaggedItems.length, 0);
     const totalChecked = taxReviewSections.reduce(
       (sum, section) => sum + section.flaggedItems.filter((item) => item.taxChecked).length,
@@ -262,6 +264,7 @@ export function useTaxOverviewModel({
       `Scope: ${propertyFilterLabel} | ${unitFilterLabel}`,
       "",
       "Schedule E estimate summary",
+      `Ordinary expenses use paid or merchant charge dates. Payment dates to review (excluded): ${timing.pending}.`,
       `- Gross rent: ${currency(metrics.grossRent)}`,
       `- Deductible operating expenses: ${currency(metrics.opExp)}`,
       `- Deductible mortgage interest: ${currency(metrics.deductibleLoanInterest)}`,
@@ -293,7 +296,7 @@ export function useTaxOverviewModel({
       });
     });
 
-    if (taxReviewOpenCount === 0) {
+    if (taxReviewOpenCount === 0 && !timing.pending) {
       lines.push("- None. All flagged items are checked.");
     }
 
@@ -302,7 +305,7 @@ export function useTaxOverviewModel({
     return lines.join("\n");
   }, [
     yearFilter,
-    propertyFilterLabel,
+    propertyFilterLabel, activeTx, unitFilter, propertyFilter, todayIso, escrowDisbursements,
     unitFilterLabel,
     taxReviewOpenCount,
     taxReviewSections,

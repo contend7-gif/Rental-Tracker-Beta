@@ -22,6 +22,41 @@ export function statementSuggestion(tx, rows = [], today) {
   return { ...evidence, canPrefill: !isCard(tx) && /^(ach|debit card)$/i.test(tx.paymentMethod || "") };
 }
 
+// Only explicitly dated, completed confirmations can suggest a date.
+// Never infer a payment from a service period, a bill date or another month's payment.
+export function paymentSuggestion(tx, rows, today) {
+  const bank = statementSuggestion(tx, rows, today);
+  if (!ordinaryExpense(tx) || !tx.id || tx.sourceConfirmation?.status !== "completed" ||
+      ["paid","unpaid","failed"].includes(tx.expenseTiming?.state) || /credit card repayment/i.test(tx.paymentMethod || "")) return bank;
+  const text = tx.sourceConfirmation.text || "";
+  if (!bank && (tx.bankStatementEvidence || rows?.some(row => row.importedTransactionId === tx.id))) return null;
+  if (/\b(scheduled|pending|failed|reversed|declined|not paid|repayment)\b/i.test(text)) return null;
+  const regex = isCard(tx) ? /\b(?:merchant charge date|charged on)\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/gi
+    : /\b(?:payment date|paid on|date paid)\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/gi;
+  const dates = new Set([...text.matchAll(regex)].map(match => {
+    if (!match[1].includes("/")) return match[1];
+    const [m,d,y] = match[1].split("/");
+    return [y,m.padStart(2,"0"),d.padStart(2,"0")].join("-");
+  }));
+  if (!dates.size) return bank;
+  const [date] = dates;
+  if (dates.size !== 1 || !validDay(date) || date > today ||
+      (bank && bank.date !== date && !isCard(tx))) return null;
+  return { date, confirmation: true, description: isCard(tx) ? "Merchant charge date" : "Payment date", canPrefill: true };
+}
+
+export function groupPaymentHistory(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const vendor = row.tx.vendor?.trim() || "Vendor unspecified";
+    const month = row.tx.date.slice(0,7);
+    const key = JSON.stringify([row.tx.propertyId, vendor.toLowerCase(), month]);
+    if (!groups.has(key)) groups.set(key, { key, vendor, month, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  return [...groups.values()].sort((a,b) => a.vendor.localeCompare(b.vendor) || a.month.localeCompare(b.month));
+}
+
 export function historyQueue(transactions, { propertyFilter, todayIso, escrowDisbursements, bankRows }) {
   const byId = new Map();
   for (const row of bankRows || []) {
@@ -34,7 +69,7 @@ export function historyQueue(transactions, { propertyFilter, todayIso, escrowDis
         (propertyFilter !== "all" && tx.propertyId !== propertyFilter)) return [];
     const { date, reason } = expenseRecognition(tx, todayIso, escrowDisbursements);
     if (date || reason === "Unpaid") return [];
-    return [{ tx, suggestion: statementSuggestion(tx, byId.get(tx.id), todayIso), reason }];
+    return [{ tx, suggestion: paymentSuggestion(tx, byId.get(tx.id), todayIso), reason }];
   }).sort((a,b) => String(a.tx.date).localeCompare(String(b.tx.date)));
 }
 

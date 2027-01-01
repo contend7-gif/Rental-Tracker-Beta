@@ -218,7 +218,26 @@ export function LoanEditorDialog({
           {field("Original balance", <Input type="number" value={loanDraft.originalBalance} onChange={(e) => setLoanDraft({ ...loanDraft, originalBalance: e.target.value })} />)}
           {field("Current balance", <Input type="number" value={loanDraft.currentBalance} onChange={(e) => setLoanDraft({ ...loanDraft, currentBalance: e.target.value })} />)}
           {field("Scheduled P&I", <Input type="number" value={loanDraft.scheduledPI} onChange={(e) => setLoanDraft({ ...loanDraft, scheduledPI: e.target.value })} />)}
-          {field("Scheduled escrow", <Input type="number" value={loanDraft.scheduledEscrow} onChange={(e) => setLoanDraft({ ...loanDraft, scheduledEscrow: e.target.value })} />)}
+          {editingLoanId && <div className="rounded-lg border bg-slate-50 p-3 text-xs md:col-span-2">
+            <strong>Escrow schedule</strong>
+            <p>Base terms ${loanDraft.scheduledEscrow} per month.
+              {loanDraft.latestEscrow && ` Latest recorded deposit $${loanDraft.latestEscrow.amount} on ${loanDraft.latestEscrow.date}.`}</p>
+            <p>New payment defaults use the latest recorded deposit until a dated change applies. Saved payments stay unchanged. PMI is separate.</p>
+            {loanDraft.escrowSchedule?.map(change => <button key={change.effectiveDate} type="button"
+              className="mt-1 block text-blue-800 underline" onClick={() => setLoanDraft({ ...loanDraft,
+                escrowEffectiveDate: change.effectiveDate, newEscrow: String(change.amount) })}>
+              Effective {change.effectiveDate} | ${change.amount.toFixed(2)} per month
+            </button>)}
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {field("New monthly escrow", <Input type="number" min="0" step="0.01" value={loanDraft.newEscrow ?? ""}
+                onChange={e => setLoanDraft({ ...loanDraft, newEscrow: e.target.value })} />)}
+              {field("Effective payment date", <Input type="date" value={loanDraft.escrowEffectiveDate || ""}
+                onChange={e => setLoanDraft({ ...loanDraft, escrowEffectiveDate: e.target.value })} />)}
+            </div>
+            {loanDraft.escrowSchedule?.some(change => change.effectiveDate === loanDraft.escrowEffectiveDate) &&
+              <p className="mt-2 text-amber-800">Saving replaces the scheduled amount for this effective date.</p>}
+          </div>}
+          {!editingLoanId && field("Scheduled escrow", <Input type="number" min="0" step="0.01" value={loanDraft.scheduledEscrow} onChange={(e) => setLoanDraft({ ...loanDraft, scheduledEscrow: e.target.value })} />)}
           {field("Mortgage insurance", <Input type="number" value={loanDraft.scheduledMortgageInsurance} onChange={(e) => setLoanDraft({ ...loanDraft, scheduledMortgageInsurance: e.target.value })} />)}
           {field("Default extra principal", <Input type="number" value={loanDraft.defaultExtraPrincipal} onChange={(e) => setLoanDraft({ ...loanDraft, defaultExtraPrincipal: e.target.value })} />)}
           {field("Next payment", <Input type="date" value={loanDraft.nextPayment} onChange={(e) => setLoanDraft({ ...loanDraft, nextPayment: e.target.value })} />)}

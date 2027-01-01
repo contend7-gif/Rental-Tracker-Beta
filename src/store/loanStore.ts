@@ -1,3 +1,4 @@
+import { loanMonth as addMonths } from "../domain/loanSchedule.ts";
 import type { Loan, LoanPayment, LoanYearEndReview } from "../models.ts";
 import { toLocalIsoDate } from "../lib/localDate.ts";
 import type { AppendActivityLog } from "./activityStore.ts";
@@ -5,13 +6,7 @@ import { isRecord } from "./storeUtils.ts";
 
 type StateSetter<T> = (updater: T[] | ((previous: T[]) => T[])) => void;
 
-function addMonths(dateStr: string, monthsToAdd: number) {
-  const parts = String(dateStr || "").split("-").map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return dateStr;
-  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-  date.setUTCMonth(date.getUTCMonth() + monthsToAdd);
-  return date.toISOString().slice(0, 10);
-}
+
 
 function loanPaymentPrincipalImpact(payment: LoanPayment) {
   return Number(payment.principal || 0) + Number(payment.extraPrincipal || 0);

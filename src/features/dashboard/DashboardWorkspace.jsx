@@ -1,3 +1,4 @@
+import { ledgerTimingLabel } from "../../domain/expenseTiming.js";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -142,19 +143,19 @@ function MiniTrendChart({ rows }) {
   );
 }
 
-function CashflowPanel({ cashflowSummary, currency, monthMode, onMonthModeChange, seeAllTransactions }) {
+function CashflowPanel({ expenseTimingLabel, cashflowSummary, currency, monthMode, onMonthModeChange, seeAllTransactions }) {
   return (
     <Card className={DASHBOARD_PANEL_CLASS}>
       <CardHeader className="px-4 pb-1.5 pt-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="text-base">Cashflow</CardTitle>
-            <CardDescription className="mt-0.5 text-xs">{monthMode === "rent" ? "Rent income by rent month; expenses by posted date." : "Income and expenses by posted date."}</CardDescription>
+            <CardDescription className="mt-0.5 text-xs">{monthMode === "rent" ? "Rent by rent month." : "Income by ledger date."} Recorded expenses | {expenseTimingLabel}</CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium">
               <button type="button" className={`rounded px-2 py-1 ${monthMode === "rent" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`} onClick={() => onMonthModeChange("rent")}>Rent month</button>
-              <button type="button" className={`rounded px-2 py-1 ${monthMode === "cash" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`} onClick={() => onMonthModeChange("cash")}>Cash date</button>
+              <button type="button" className={`rounded px-2 py-1 ${monthMode === "cash" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`} onClick={() => onMonthModeChange("cash")}>Ledger date</button>
             </div>
             <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline" onClick={seeAllTransactions}>Open transactions <ArrowRight className="h-3.5 w-3.5" /></button>
           </div>
@@ -406,7 +407,7 @@ export function DashboardWorkspace({
   dashboardLeases,
   dashboardOpenReviewItems,
   dashboardScopedLeases,
-  dashboardScopedTransactions,
+  dashboardScopedTransactions, escrowDisbursements, scheduleReviewed,
   dashboardDensity,
   dashboardPlanningWatch,
   dashboardPropertySnapshot,
@@ -448,6 +449,9 @@ export function DashboardWorkspace({
   const scopedLeases = dashboardScopedLeases || dashboardLeases || leases;
   const [cashflowMonthMode, setCashflowMonthMode] = useState("rent");
   const cashflowSummary = deriveCashflowSummary(scopedTransactions, { useRentPeriod: cashflowMonthMode === "rent" });
+  const shownMonths = new Set(cashflowSummary.rows.map(row => row.key));
+  const expenseTimingLabel = ledgerTimingLabel(scopedTransactions.filter(row => shownMonths.has(row.date?.slice(0,7))),
+    { todayIso: dashboardAsOfDate, escrowDisbursements });
   const rentSummary = deriveRentCollectionSummary({ transactions: dashboardRentTransactions || scopedTransactions, leases, tenantLedgerEntries, properties, units, yearFilter, propertyFilter, unitFilter, asOfDate: dashboardAsOfDate });
   const upcomingLeaseCount = countUpcomingLeaseExpirations(scopedLeases, dashboardAsOfDate, 120);
   const openMaintenanceCount = (maintenanceStatusSummary || []).filter((row) => ["Open", "In Progress", "Waiting on Parts"].includes(row.status)).reduce((sum, row) => sum + Number(row.count || 0), 0);
@@ -460,7 +464,7 @@ export function DashboardWorkspace({
   const planningOnWatch = planningAtRisk || planningNeedsReview || /watch/.test(planningHealthStatus);
   const planningStatusLabel = planningAtRisk ? "At risk" : planningNeedsReview ? "Needs review" : "Watch";
   const planningConcern = formatDashboardPlanningConcern(dashboardPlanningWatch?.health?.primaryConcern || dashboardPlanningWatch?.rows?.[0]?.detail || "Review current assumptions before relying on projections.");
-  const taxPackageReady = taxReadinessSummary?.status === "ready";
+  const taxPackageReady = taxReadinessSummary?.status === "ready" && scheduleReviewed === true;
   const taxPackageStatus = taxPackageReady ? "Ready" : openTaxReviewCount > 0 ? "Preliminary" : "In progress";
   const actionRows = [
     openTaxReviewCount > 0 ? { Icon: AlertTriangle, label: "Tax cross-checks open", value: openTaxReviewCount, onClick: seeAllNeedsReview, actionLabel: "Open Work Queue", tone: "bg-amber-50 text-amber-800", recommendation: "Resolve open source records", detail: "The cross-check count summarizes readiness; use Work Queue to fix the underlying records." } : null,
@@ -484,7 +488,7 @@ export function DashboardWorkspace({
   const operationalCards = [
     { title: "Rent by reporting month YTD", value: currency(rentSummary.collectedYtd), subtitle: `${yearFilter} rent, including advances through ${dashboardAsOfDate}`, icon: ReceiptText, onClick: seeAllTransactions },
     { title: "Rent balance", value: rentSummary.scheduleCoveragePartial ? "Review schedule" : currency(rentSummary.outstanding), subtitle: rentSummary.scheduleCoveragePartial ? "Partial lease coverage; review before relying on the balance" : "Scheduled rent less recorded rent", icon: CalendarClock, onClick: seeAllLeases },
-    { title: "Net cashflow", value: currency(cashflowSummary.totals.cashflow), subtitle: `${cashflowMonthMode === "rent" ? "Rent-month" : "Cash-date"} basis · ${cashflowSummary.rows.length} recent recorded months`, icon: ChartNoAxesCombined, onClick: seeAllTransactions },
+    { title: "Net cashflow", value: currency(cashflowSummary.totals.cashflow), subtitle: `${cashflowMonthMode === "rent" ? "Rent by rent month | " : ""}${expenseTimingLabel} · ${cashflowSummary.rows.length} recent recorded months`, icon: ChartNoAxesCombined, onClick: seeAllTransactions },
     { title: "Leased units", value: unitCount ? `${occupiedUnits} of ${unitCount}` : "No units in scope", subtitle: `Active leases as of ${dashboardAsOfDate}`, icon: Home, onClick: seeAllProperties },
   ];
 
@@ -493,8 +497,27 @@ export function DashboardWorkspace({
       <section aria-label="Portfolio overview" className="rt-dashboard-metrics grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {operationalCards.map((card) => <Stat key={card.title} {...card} />)}
       </section>
-      <section aria-label="Financial overview" className="rt-home-finances grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        {dashboardStatCards.map((card) => (
+      <section aria-label="Financial overview" className="rt-home-finances grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        {dashboardStatCards.map((card) => card.comparison ? (
+          <button key={card.id} type="button" onClick={() => navigateWithDashboardContext("tax")}
+            className="col-span-full rounded-xl border bg-white p-3 text-left hover:border-teal-400">
+            <span className="flex justify-between text-sm font-semibold">Schedule E{card.comparison.unit ? " | Unit allocation, counts for all units" : ""}<span className="text-teal-700">Tax Center &rarr;</span></span>
+            <span className={"mt-2 grid gap-3 text-xs " + (card.comparison.filed == null ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+              <span className="rounded-lg bg-slate-50 p-2">Planning estimate
+                <strong className="block text-lg">{currency(card.comparison.planning)}</strong>
+                {card.comparison.assumed} ledger-date {card.comparison.assumed === 1 ? "assumption" : "assumptions"} for unknown payment dates. Planning only.
+              </span>
+              <span className="p-2">Paid-date calculation &middot; {card.subtitle}
+                <strong className="block text-lg">{card.value}</strong>
+                Unknown dates excluded &middot; Payment dates to review ({card.comparison.pending})
+                {card.comparison.provisional && " | Includes provisional escrow estimates"}
+              </span>
+              {card.comparison.filed != null && <span className="p-2">Filed Schedule E
+                <strong className="block text-lg">{currency(card.comparison.filed)}</strong>Entered from return
+              </span>}
+            </span>
+          </button>
+        ) : (
           <Stat
             compact
             key={card.id}
@@ -509,7 +532,7 @@ export function DashboardWorkspace({
         {dashboardStatCards.length === 0 && <div className="text-xs text-slate-500">Enable financial metrics in Settings.</div>}
       </section>
       <div className="rt-home-main-panels grid items-stretch gap-3 xl:grid-cols-3">
-        <CashflowPanel cashflowSummary={cashflowSummary} currency={currency} monthMode={cashflowMonthMode} onMonthModeChange={setCashflowMonthMode} seeAllTransactions={seeAllTransactions} />
+        <CashflowPanel expenseTimingLabel={expenseTimingLabel} cashflowSummary={cashflowSummary} currency={currency} monthMode={cashflowMonthMode} onMonthModeChange={setCashflowMonthMode} seeAllTransactions={seeAllTransactions} />
         <RentCollectionPanel currency={currency} rentSummary={rentSummary} seeAllLeases={seeAllLeases} />
         <ActionCenter actionStatus={actionStatus} allClearLabel={allClearLabel} healthyAction={healthyAction} rows={actionRows} />
       </div>

@@ -1,3 +1,4 @@
+import { escrowForDate } from "./loanSchedule.ts";
 import type { Lease, Loan, LoanPayment, RecurringDraft, RecurringTemplate, Transaction, Unit, UsePeriod } from "../models.ts";
 import { recurringCycleDate } from "./recurringBillMatches.ts";
 
@@ -219,12 +220,13 @@ export function allocateAmountToYearByServicePeriod(args: {
   return amount * (overlapDays / totalDays);
 }
 
-export function loanBreakdown(loan: Loan) {
-  const totalMonthlyPayment = loan.scheduledPI + loan.scheduledEscrow + (loan.scheduledMortgageInsurance || 0) + loan.defaultExtraPrincipal;
+export function loanBreakdown(loan: Loan, date = loan.nextPayment) {
+  const scheduledEscrow = escrowForDate(loan, date).amount;
+  const totalMonthlyPayment = loan.scheduledPI + scheduledEscrow + (loan.scheduledMortgageInsurance || 0) + loan.defaultExtraPrincipal;
   return {
     totalMonthlyPayment,
     scheduledPI: loan.scheduledPI,
-    scheduledEscrow: loan.scheduledEscrow,
+    scheduledEscrow,
     mortgageInsurance: loan.scheduledMortgageInsurance || 0,
     extraPrincipal: loan.defaultExtraPrincipal,
   };
@@ -253,7 +255,7 @@ export function createLoanPayment(args: {
   extraPrincipal?: number;
   deductibleInterest: number;
 }): LoanPayment {
-  const escrow = args.escrow ?? args.loan.scheduledEscrow;
+  const escrow = args.escrow ?? escrowForDate(args.loan, args.paymentDate).amount;
   const mortgageInsurance = args.mortgageInsurance ?? args.loan.scheduledMortgageInsurance ?? 0;
   const extraPrincipal = args.extraPrincipal ?? args.loan.defaultExtraPrincipal;
   return {

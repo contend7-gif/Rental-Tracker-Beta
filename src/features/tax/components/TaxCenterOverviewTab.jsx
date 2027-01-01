@@ -268,7 +268,7 @@ export function TaxCenterOverviewTab({
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             <MetricTile label="Rental income" value={currency(totals.rentalIncome || 0)} helper={`${(details.rentalIncome || []).length} source rows`} tone="text-emerald-700" />
             <MetricTile label="Other income" value={currency(totals.otherIncome || 0)} helper={`${(details.otherIncome || []).length} source rows`} />
-            <MetricTile label="Total expenses" value={currency(taxReportingSummary?.totalExpenses || 0)} helper={`${expenseRowCount} source rows`} tone="text-rose-700" />
+            <MetricTile label="Total expenses" value={currency(taxReportingSummary?.totalExpenses || 0)} helper={`Paid dates + adjustments | Payment dates to review (${taxReportingSummary?.timing?.pending ?? 0}) | ${expenseRowCount} source rows`} tone="text-rose-700" />
             <MetricTile label="Depreciation" value={currency(totals.depreciation || 0)} helper={`${(details.depreciation || []).length} assets`} tone="text-rose-700" />
             <MetricTile label="Mortgage interest" value={currency(totals.mortgageInterest || 0)} helper={`${loanCount} loan${loanCount === 1 ? "" : "s"}`} />
             <MetricTile label="Net rental income / (loss)" value={currency(scheduleEBeforeCarryover)} helper="Before passive limitation" tone={moneyTone(scheduleEBeforeCarryover)} />

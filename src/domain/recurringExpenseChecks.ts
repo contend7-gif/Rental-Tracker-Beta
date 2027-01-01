@@ -1,4 +1,5 @@
 import type { RecurringTemplate, Transaction } from "../models.ts";
+import { expenseRecognition } from "./expenseTiming.js";
 import { isValidIsoDate } from "./isoDate.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,6 +23,7 @@ export type RecurringExpenseCheck = {
   vendor: string;
   category: string;
   occurrenceCount: number;
+  futureBills?: { id: string; date: string; amount: number; payment: string }[];
   supportingRecords?: { id: string; date: string; amount: number }[];
   phase?: "upcoming" | "review";
   estimatedAmount?: number;
@@ -83,6 +85,18 @@ function likelyCoveredByTemplate(transactions: Transaction[], templates: Recurri
     return description.length >= 6 && templateDescription.length >= 6
       && (templateDescription.includes(description) || description.includes(templateDescription));
   });
+}
+
+export function futureBillEvidence(rows: Transaction[], expected: string, today: string, windowDays = 7) {
+  return rows.filter(tx => tx.status === "active" && tx.type === "Expense" && !tx.capitalImprovement &&
+    tx.amount > 0 && isValidIsoDate(tx.date) && tx.date > today && Math.abs(diffDays(expected, tx.date)) <= windowDays)
+    .map(tx => {
+      const result = expenseRecognition(tx, today);
+      const payment = result.date ? "Paid " + result.date : tx.expenseTiming?.state === "scheduled"
+        ? "Scheduled " + tx.expenseTiming.scheduledDate + ", payment unconfirmed"
+        : tx.expenseTiming?.state === "unpaid" ? "Unpaid" : "Payment unconfirmed";
+      return { id: tx.id, date: tx.date, amount: tx.amount, payment };
+    });
 }
 
 export function buildRecurringExpenseChecks(args: {
@@ -168,7 +182,11 @@ export function buildRecurringExpenseChecks(args: {
     const amounts = recentDates.map(date => transactions.filter(transaction => transaction.date === date)
       .reduce((sum, transaction) => sum + transaction.amount, 0));
     const estimatedAmount = amounts.reduce((sum, value) => sum + value, 0) / amounts.length;
+    const futureBills = futureBillEvidence((args.transactions || []).filter(tx =>
+      tx.propertyId === sample.propertyId && tx.unit === sample.unit && tx.category === sample.category &&
+      normalize(tx.vendor) === normalize(sample.vendor)), expectedDate, args.todayIso);
     checks.push({
+      ...(futureBills.length ? { futureBills } : {}),
       patternKey,
       reviewDate,
       expectedDate,

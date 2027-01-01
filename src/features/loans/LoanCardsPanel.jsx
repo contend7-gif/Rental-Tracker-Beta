@@ -1,3 +1,4 @@
+import { escrowForDate } from "../../domain/loanSchedule.ts";
 import React, { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,7 +106,10 @@ export function LoanCardsPanel({
           const balanceInsight = deriveLoanBalanceFromPayments(loan, recordedPayments);
           const effectiveBalance = repairInsight.balanceMismatch ? repairInsight.derivedBalance : (balanceInsight.useDerivedBalance ? balanceInsight.derivedBalance : Number(loan.currentBalance || 0));
           const defaults = observedLoanDefaultsById?.[loan.id] || {};
-          const escrow = Number(defaults.scheduledEscrow ?? loan.scheduledEscrow ?? 0);
+          const nextDate = defaults.nextPayment || loan.nextPayment;
+          const escrowDefault = escrowForDate(loan, nextDate, defaults);
+          const escrow = escrowDefault.amount;
+          const latest = defaults.escrowObservations?.[0];
           const pmi = Number(defaults.scheduledMortgageInsurance ?? loan.scheduledMortgageInsurance ?? 0);
           const outlay = Number(loan.scheduledPI || 0) + escrow + pmi + Number(loan.defaultExtraPrincipal || 0);
           const value = Number(propertySummary?.estimatedCurrentValue || property?.currentValue || 0);
@@ -123,7 +127,7 @@ export function LoanCardsPanel({
             return summary;
           }, { interest: 0, deductibleInterest: 0, escrow: 0, pmi: 0 });
           const actualRows = Object.entries(actualLoanPaymentsByMonth(scopedActualPayments, loan.id, effectiveLoanPaymentDeductibleInterest)).sort(([a], [b]) => b.localeCompare(a));
-          const projectedRows = projectedAmortizationRows({ ...loan, currentBalance: effectiveBalance }, 12);
+          const projectedRows = projectedAmortizationRows({ ...loan, nextPayment: nextDate, currentBalance: effectiveBalance }, 12, defaults);
           const needsBalanceReview = balanceInsight.useDerivedBalance || repairInsight.hasRepairableDifferences || repairInsight.balanceMismatch;
           const reviewStatusLabel = needsBalanceReview ? "Balance needs review" : (reviewRecord ? "Tax review needed" : "Ready");
           const statusByMode = {
@@ -143,7 +147,7 @@ export function LoanCardsPanel({
                 </div>
                 {(workspaceMode === "overview" || workspaceMode === "details") && <div><div className="text-[10px] uppercase text-slate-400">Rate</div><div className="text-sm font-medium">{Number(loan.rate || 0).toFixed(3).replace(/0+$/, "").replace(/\.$/, "")}%</div></div>}
                 {workspaceMode === "overview" && <><div><div className="text-[10px] uppercase text-slate-400">Balance</div><div className="text-sm font-medium">{currency(effectiveBalance)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Total outlay</div><div className="text-sm font-medium">{currency(outlay)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Leverage</div><div className="text-sm font-medium">{ltv == null ? "Needs valuation" : `${ltv.toFixed(1)}% LTV`}</div></div></>}
-                {workspaceMode === "payments" && <><div><div className="text-[10px] uppercase text-slate-400">P&amp;I</div><div className="text-sm font-medium">{currency(loan.scheduledPI)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Escrow / PMI</div><div className="text-sm font-medium">{currency(escrow + pmi)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Total outlay</div><div className="text-sm font-medium">{currency(outlay)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Payment activity</div><div className="text-xs font-medium">{paymentTiming.lastRecordedDate ? formatDate(paymentTiming.lastRecordedDate) : "No recorded payment yet"}</div>{paymentTiming.nextScheduledDate ? <div className="text-[11px] text-slate-500">Next: {formatDate(paymentTiming.nextScheduledDate)}</div> : null}<div className={paymentTiming.missingPayment ? "text-[11px] font-medium text-rose-700" : "text-[11px] font-medium text-emerald-700"}>{paymentTiming.status}</div>{futurePaymentCount > 0 ? <div className="text-[11px] font-medium text-blue-700">{futurePaymentCount} future {futurePaymentCount === 1 ? "payment" : "payments"} hidden</div> : null}</div></>}
+                {workspaceMode === "payments" && <><div><div className="text-[10px] uppercase text-slate-400">P&amp;I</div><div className="text-sm font-medium">{currency(loan.scheduledPI)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Next escrow / PMI</div><div className="text-sm font-medium">{currency(escrow)} / {currency(pmi)}</div><div className="text-xs text-slate-500">{escrowDefault.source}</div></div><div><div className="text-[10px] uppercase text-slate-400">Total outlay</div><div className="text-sm font-medium">{currency(outlay)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Payment activity</div><div className="text-xs font-medium">{paymentTiming.lastRecordedDate ? formatDate(paymentTiming.lastRecordedDate) : "No recorded payment yet"}</div>{paymentTiming.nextScheduledDate ? <div className="text-[11px] text-slate-500">Next: {formatDate(paymentTiming.nextScheduledDate)}</div> : null}<div className={paymentTiming.missingPayment ? "text-[11px] font-medium text-rose-700" : "text-[11px] font-medium text-emerald-700"}>{paymentTiming.status}</div>{futurePaymentCount > 0 ? <div className="text-[11px] font-medium text-blue-700">{futurePaymentCount} future {futurePaymentCount === 1 ? "payment" : "payments"} hidden</div> : null}</div></>}
                 {workspaceMode === "tax" && <><div><div className="text-[10px] uppercase text-slate-400">{yearFilter} interest</div><div className="text-sm font-medium">{currency(taxTotals.interest)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Deductible</div><div className="text-sm font-medium">{currency(taxTotals.deductibleInterest)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Escrow</div><div className="text-sm font-medium">{currency(taxTotals.escrow)}</div></div><div><div className="text-[10px] uppercase text-slate-400">PMI</div><div className="text-sm font-medium">{currency(taxTotals.pmi)}</div></div></>}
                 {workspaceMode === "details" && <><div><div className="text-[10px] uppercase text-slate-400">Lien</div><div className="text-sm font-medium">{loan.lienPosition || "-"}</div></div><div><div className="text-[10px] uppercase text-slate-400">Balance</div><div className="text-sm font-medium">{currency(effectiveBalance)}</div></div><div><div className="text-[10px] uppercase text-slate-400">Total outlay</div><div className="text-sm font-medium">{currency(outlay)}</div><div className="text-[11px] text-slate-500">{ltv == null ? "Valuation needed" : `${ltv.toFixed(1)}% LTV`}</div></div></>}
                 <div className="flex flex-wrap items-center gap-1.5 xl:justify-end">
@@ -167,6 +171,13 @@ export function LoanCardsPanel({
                   <Button size="sm" variant="ghost" aria-label="Close loan details" onClick={closeLoan}><X className="h-4 w-4" /></Button>
                 </div>
                 <div className="bg-slate-50/50 p-4">
+                  <div className="mb-3 rounded-lg border bg-white p-3 text-xs">
+                    <strong>Escrow deposit (PMI separate)</strong>
+                    <div>Base loan terms {currency(loan.scheduledEscrow)} | {latest ? "Recorded on " + latest.date + " " + currency(latest.amount) : "No recorded deposit"}</div>
+                    <div>Default for {nextDate} | {currency(escrow)} | {escrowDefault.source}</div>
+                    {loan.escrowSchedule?.map(change => <div key={change.effectiveDate}>Scheduled from {change.effectiveDate} | {currency(change.amount)}</div>)}
+                    <p>Use Edit Loan to schedule a change. Payment history shows recorded amounts.</p>
+                  </div>
                   <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">
                     <div className="space-y-4">
                       {workspaceMode === "details" && <section aria-labelledby={`loan-overview-${loan.id}`}>
@@ -255,7 +266,7 @@ export function LoanCardsPanel({
                       {workspaceMode === "details" && <section aria-labelledby={`loan-amortization-${loan.id}`}>
                         <h3 id={`loan-amortization-${loan.id}`} className="mb-2 text-sm font-semibold">Amortization forecast</h3>
                         <Button variant="secondary" size="sm" onClick={() => setAmortizationById((current) => ({ ...current, [loan.id]: !current[loan.id] }))}><ReceiptText className="mr-1.5 h-4 w-4" />{amortizationById[loan.id] ? "Hide" : "Show"} next 12 payments</Button>
-                        {amortizationById[loan.id] && <div className="mt-2 overflow-x-auto rounded-md border border-slate-200 bg-white"><table className="min-w-full text-xs"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-2 py-2 text-left">Month</th><th className="px-2 py-2 text-right">Interest</th><th className="px-2 py-2 text-right">Principal</th><th className="px-2 py-2 text-right">End balance</th></tr></thead><tbody>{projectedRows.map((row, index) => <tr key={`${row.month}-${index}`} className="border-t border-slate-100"><td className="px-2 py-2">{row.month}</td><td className="px-2 py-2 text-right">{currency(row.projectedInterest)}</td><td className="px-2 py-2 text-right">{currency(row.projectedPrincipal)}</td><td className="px-2 py-2 text-right">{currency(row.endingBalance)}</td></tr>)}</tbody></table></div>}
+                        {amortizationById[loan.id] && <div className="mt-2 overflow-x-auto rounded-md border border-slate-200 bg-white"><table className="min-w-full text-xs"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-2 py-2 text-left">Payment date</th><th className="px-2 py-2 text-right">Escrow</th><th className="px-2 py-2 text-right">Interest</th><th className="px-2 py-2 text-right">Principal</th><th className="px-2 py-2 text-right">End balance</th></tr></thead><tbody>{projectedRows.map((row, index) => <tr key={`${row.month}-${index}`} className="border-t border-slate-100"><td className="px-2 py-2">{row.paymentDate}</td><td className="px-2 py-2 text-right">{currency(row.projectedEscrow)}</td><td className="px-2 py-2 text-right">{currency(row.projectedInterest)}</td><td className="px-2 py-2 text-right">{currency(row.projectedPrincipal)}</td><td className="px-2 py-2 text-right">{currency(row.endingBalance)}</td></tr>)}</tbody></table></div>}
                       </section>}
                     </div>
                   </div>

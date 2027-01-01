@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { ledgerTimingLabel } from "../../domain/expenseTiming.js";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, RotateCcw } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -31,7 +32,7 @@ export function MonthlyClosePanel({
   setSetting,
   tenantLedgerEntries,
   todayIso,
-  transactions,
+  transactions, escrowDisbursements,
   workOrders,
 }) {
   const recurringExpenseChecks = useMemo(() => buildRecurringExpenseChecks({
@@ -92,7 +93,9 @@ export function MonthlyClosePanel({
   const summaryCards = [
     ["Transactions", review.summary.transactionCount],
     ["Income", currency(review.summary.income)],
-    ["Expenses", currency(review.summary.expenses)],
+    ["Expenses | " + ledgerTimingLabel(transactions.filter(row => row.status === "active"), {
+      propertyFilter, todayIso, escrowDisbursements, startDate: review.monthStart, endDate: review.monthEnd,
+    }), currency(review.summary.expenses)],
     ["Rent charged / paid", `${currency(review.summary.rentCharged)} / ${currency(review.summary.rentPaid)}`],
   ];
 

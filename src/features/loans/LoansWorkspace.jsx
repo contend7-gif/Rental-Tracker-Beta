@@ -283,7 +283,7 @@ export function LoansWorkspace({
             <Button size="icon" variant="ghost" onClick={closePaymentPanel} title="Close payment form"><X className="h-4 w-4" /></Button>
           </CardHeader>
           <CardContent className="pt-4">
-            <LoanPaymentEntryPanel
+            <LoanPaymentEntryPanel observedLoanDefaultsById={observedLoanDefaultsById}
               cancelLoanPaymentEdit={cancelLoanPaymentEdit}
               editingLoanPaymentId={editingLoanPaymentId}
               effectiveLoanForDraft={effectiveLoanForDraft}

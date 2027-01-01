@@ -1,3 +1,4 @@
+import { escrowForDate } from "../loanSchedule.ts";
 import type { PlanningProjectionSummary, PlanningExitPlan, PlanningExitAnalysis } from "./types.ts";
 import { type Loan, type Property, type Asset, type UsePeriod, type Lease, type Unit, getPropertyCostBasis } from "../../models.ts";
 import { matchesPropertyScope, amortizedPayment, clampPct, monthDifference } from "./shared.ts";
@@ -24,7 +25,7 @@ export function buildPlanningExitAnalysis(args: {
   const scopedAssets = (args.assets || []).filter((asset) => matchesPropertyScope(asset.propertyId, scopePropertyId));
   const currentCarryCostsMonthly = (args.loans || [])
     .filter((loan) => matchesPropertyScope(loan.propertyId, scopePropertyId))
-    .reduce((sum, loan) => sum + Number(loan.scheduledEscrow || 0) + Number(loan.scheduledMortgageInsurance || 0), 0);
+    .reduce((sum, loan) => sum + escrowForDate(loan, args.today).amount + Number(loan.scheduledMortgageInsurance || 0), 0);
   if (mode === "refi") {
     const newBalance = Math.max(0, Number(args.summary.currentLoanBalance || 0) + Number(args.plan.cashOutAmount || 0));
     const projectedFullMonthlyDebtService = amortizedPayment(newBalance, Number(args.plan.targetRatePct || 0), Number(args.plan.termYears || 30))

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { captureTaxVersion, compareTaxVersion, historyQueue } from "../../domain/paymentReview.js";
+import { captureTaxVersion, compareTaxVersion, groupPaymentHistory, historyQueue } from "../../domain/paymentReview.js";
 
 const input = "my-1 rounded border bg-white p-2 text-xs";
 const link = "text-left font-semibold text-blue-800 underline";
@@ -29,16 +29,19 @@ export function PaymentReview({ scope, scopeLabel, transactions, summary, proper
         <input className={input} aria-label="Search payment history" placeholder="Vendor, date, unit or amount" value={query} onChange={e => setQuery(e.target.value)} />
         <select className={input} aria-label="Payment review filter" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="all">All unresolved</option><option value="legacy">Legacy records without timing</option>
-          <option value="bank">Statement dates available</option><option value="boundary">December or January</option>
+          <option value="bank">Evidence dates available</option><option value="boundary">December or January</option>
         </select>
       </div>
       <div className="max-h-64 overflow-auto">
         {!visible.length && <p>No unresolved payments match these filters.</p>}
-        {visible.map(({ tx, suggestion, reason }) => <button type="button" key={tx.id} onClick={() => openTransaction(tx)}
+        {groupPaymentHistory(visible).map(group => <section key={group.key} className="mt-2">
+          <h4 className="bg-slate-100 p-2 font-semibold">{group.vendor} | Ledger month {group.month} ({group.rows.length})</h4>
+          {group.rows.map(({ tx, suggestion, reason }) => <button type="button" key={tx.id} onClick={() => openTransaction(tx)}
           className="block w-full border-t py-2 text-left hover:bg-white">
           <strong className="text-blue-800">{tx.date} | {tx.description || tx.category} | {currency(tx.amount)}</strong>
-          <div>{tx.unit} | {reason} {tx.expenseTiming?.scheduledDate} {suggestion && " | Statement " + suggestion.date}</div>
+          <div>{tx.unit} | {reason} {tx.expenseTiming?.scheduledDate} {suggestion && (suggestion.confirmation ? " | Confirmation " : " | Statement ") + suggestion.date}</div>
         </button>)}
+        </section>)}
       </div>
     </details>
     <details>

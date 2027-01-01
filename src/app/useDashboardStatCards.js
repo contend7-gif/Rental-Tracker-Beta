@@ -44,7 +44,7 @@ export function useDashboardStatCards({
   grossRentTrend,
   postedIncome,
   metrics,
-  taxReportingSummary,
+  taxReportingSummary, dashboardSchedule,
   taxSnapshot,
   unitFilter,
 }) {
@@ -59,6 +59,12 @@ export function useDashboardStatCards({
         grossRentTrend,
         postedIncome,
         metrics,
+        comparison: dashboardSchedule && {
+          ...dashboardSchedule,
+          planning: resolveDashboardScheduleE({ dashboardUnitAllocationWeight, taxReportingSummary: dashboardSchedule.planning, taxSnapshot, unitFilter }),
+          filed: unitFilter === "all" ? dashboardSchedule.filed : null,
+          unit: unitFilter !== "all",
+        },
         taxCenterScheduleE,
         taxSnapshot,
       }),
@@ -69,7 +75,7 @@ export function useDashboardStatCards({
       deductibleExpensesTrend,
       grossRentTrend,
       postedIncome,
-      metrics.mortgagePaid,
+      metrics.mortgagePaid, dashboardSchedule,
       taxCenterScheduleE,
       taxSnapshot.metrics.depreciation,
       taxSnapshot.metrics.deductibleLoanInterest,
@@ -87,15 +93,15 @@ export function buildDashboardStatCards({
   grossRentTrend,
   postedIncome = { rentalIncome: 0, otherIncome: 0 },
   metrics,
-  taxCenterScheduleE,
+  taxCenterScheduleE, comparison,
   taxSnapshot,
 }) {
   return [
     { id: "grossRent", title: "Gross Rent YTD", value: currency(postedIncome.rentalIncome), subtitle: "By receipt date · Other income " + currency(postedIncome.otherIncome), trend: grossRentTrend, icon: DollarSign, nextView: "ledger" },
-    { id: "deductibleExpenses", title: "Deductible Expenses", value: currency(taxSnapshot.metrics.opExp), subtitle: "Tax-center adjusted", trend: deductibleExpensesTrend, icon: Wallet, nextView: "ledger" },
+    { id: "deductibleExpenses", title: "Deductible Expenses", value: currency(taxSnapshot.metrics.opExp), subtitle: "Paid dates + tax adjustments" + (comparison ? " | Payment dates to review (" + comparison.pending + ")" : ""), trend: deductibleExpensesTrend, icon: Wallet, nextView: "ledger" },
     { id: "mortgageInterest", title: "Mortgage Interest", value: currency(taxSnapshot.metrics.deductibleLoanInterest), subtitle: "Deductible only", icon: Landmark, nextView: "loans" },
     { id: "mortgagePaid", title: "Mortgage Paid", value: currency(metrics.mortgagePaid), subtitle: "P&I + escrow + extra", icon: Building2, nextView: "loans" },
     { id: "depreciation", title: "Depreciation", value: currency(taxSnapshot.metrics.depreciation), subtitle: "Current-year estimate", icon: CalendarDays, nextView: "assets" },
-    { id: "scheduleE", title: "Estimated Schedule E", value: currency(taxCenterScheduleE), subtitle: "Tax Center estimate", icon: Receipt, nextView: "tax" },
+    { id: "scheduleE", title: "Schedule E", comparison, value: currency(taxCenterScheduleE), subtitle: comparison?.reviewed ? "Reviewed" : "Preliminary", icon: Receipt, nextView: "tax" },
   ].filter((card) => (dashboardCardSettings?.[card.id] ?? true));
 }

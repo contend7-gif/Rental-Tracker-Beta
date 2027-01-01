@@ -54,6 +54,17 @@ export function cashRows(rows, today, escrow) {
   });
 }
 
+export function ledgerTimingLabel(rows, { todayIso, escrowDisbursements, startDate, endDate, propertyFilter = "all", unitFilter = "all" }) {
+  let pending = 0;
+  for (const row of rows) {
+    if (!ordinaryExpense(row) || row.status === "voided" || (startDate && row.date < startDate) || (endDate && row.date > endDate) ||
+        (propertyFilter !== "all" && row.propertyId !== propertyFilter) || (unitFilter !== "all" && row.unit !== unitFilter)) continue;
+    const recognition = expenseRecognition(row, todayIso, escrowDisbursements);
+    if (!recognition.date && recognition.reason !== "Unpaid") pending++;
+  }
+  return "Ledger dates | " + pending + " payment " + (pending === 1 ? "date" : "dates") + " to review";
+}
+
 export function timingReview(rows, { yearFilter, propertyFilter = "all", todayIso, escrowDisbursements, effectiveTransactionDeductibleAmount }) {
   const year = String(yearFilter);
   const items = [];

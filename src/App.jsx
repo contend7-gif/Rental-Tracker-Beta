@@ -807,7 +807,7 @@ function AppContent() {
     effectiveTransactionDeductibleAmount,
     observedLoanDefaultsById,
   } = useTaxDerivedCalculators({
-    leases,
+    leases, todayIso,
     loanById,
     loanPayments,
     loans,
@@ -1532,7 +1532,7 @@ function AppContent() {
     printTenantStatement,
     selectedOwnerProperty,
   } = useStatementReportingController({
-    activeTx,
+    activeTx, escrowDisbursements,
     addAuditEntry,
     appSettings,
     buildPrintableStatementHtml,
@@ -1831,7 +1831,7 @@ function AppContent() {
     exportScheduleEReport,
     printTaxPacket,
     taxPacketSummary,
-    taxReportingSummary,
+    taxReportingSummary, dashboardSchedule,
   } = useTaxPacketReportingController({
     activeTx, todayIso,
     escrowDisbursements,
@@ -1873,7 +1873,7 @@ function AppContent() {
     grossRentTrend,
     postedIncome,
     metrics,
-    taxReportingSummary,
+    taxReportingSummary, dashboardSchedule,
     taxSnapshot,
     unitFilter,
   });
@@ -2434,7 +2434,7 @@ function AppContent() {
     taxReadinessSummary,
     taxReportingSummary,
     paymentReview: {
-      bankRows: bankImportRows, escrowDisbursements, taxVersions,
+      bankRows: bankImportRows, escrowDisbursements, taxVersions, scheduleReviewed: dashboardSchedule.reviewed,
       saveVersion: version => {
         if (!requirePermission("create_edit_records", "This access profile cannot save tax snapshots.")) return false;
         setTaxVersions(previous => [version, ...previous]);
