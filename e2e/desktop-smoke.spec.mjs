@@ -820,6 +820,9 @@ test("saved transaction views and table columns survive restart", async () => {
     await run.page.evaluate(async () => {
       const { backup } = await window.desktopPersistence.loadAppData();
       const propertyId = backup.data.properties[0].id;
+      // Keep the fixed transaction list independent of the sample monthly utility.
+      backup.data.recurringTemplates = [];
+      backup.data.recurringDrafts = [];
       backup.data.transactions = [10, 40].map((amount) => ({ id: `view-txn-${amount}`, propertyId, unit: "Shared", date: "2026-08-15", status: "active", type: "Expense", category: "Repairs", amount, description: `Example saved view ${amount}`, taxChecked: true, reconciled: true }));
       backup.settings.leaseAutomationEnabled = false;
       const result = await window.desktopPersistence.saveAppData(backup);
@@ -926,6 +929,9 @@ test("global search opens historical records and large lists page without losing
     await run.page.evaluate(async () => {
       const { backup } = await window.desktopPersistence.loadAppData();
       const propertyId = backup.data.properties[0].id;
+      // Keep the fixed transaction list independent of the sample monthly utility.
+      backup.data.recurringTemplates = [];
+      backup.data.recurringDrafts = [];
       backup.data.transactions = Array.from({ length: 123 }, (_, index) => ({
         id: `page-transaction-${index}`, description: `Example paging transaction ${String(index).padStart(3, "0")}`,
         status: "active", propertyId, unit: "Shared", date: "2026-08-15", type: "Expense", category: "Repairs", amount: 20,

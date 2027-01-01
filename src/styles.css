@@ -482,6 +482,33 @@ button:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px
   .rt-home-bottom-panels > .rt-home-panel > header { padding-top: .5rem; padding-bottom: .25rem; }
   .rt-home-bottom-panels > .rt-home-panel > div { padding-bottom: .375rem; }
 }
+/* On shorter desktops share the available space between the two preview rows.
+   Let the page grow normally when the setup checklist is expanded. */
+@media (min-width: 1280px) and (min-height: 760px) and (max-height: 900px) {
+  .rt-app-shell[data-workspace="dashboard"] main:not(:has(.rt-home-overview details[open])) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 2rem);
+  }
+  .rt-home-overview:not(:has(details[open])) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    min-height: 0;
+    flex-basis: 0;
+  }
+  .rt-home-overview:not(:has(details[open])) > * { flex-shrink: 0; }
+  .rt-home-overview:not(:has(details[open])) > .rt-home-main-panels { flex: 3 1 0; min-height: 9rem; }
+  .rt-home-overview:not(:has(details[open])) > .rt-home-bottom-panels { flex: 2 1 0; min-height: 7rem; }
+  .rt-home-overview:not(:has(details[open])) > :is(.rt-home-main-panels, .rt-home-bottom-panels) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .rt-home-overview:not(:has(details[open])) > :is(.rt-home-main-panels, .rt-home-bottom-panels) > .rt-home-panel {
+    max-height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
 @media (min-width: 1280px) and (max-height: 850px) {
   .rt-home-overview > :not(:last-child) { margin-bottom: .25rem; }
   .rt-home-finances { row-gap: .25rem; }
